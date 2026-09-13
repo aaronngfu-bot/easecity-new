@@ -611,6 +611,8 @@ export async function buildQuotePdf(opts: BaseDoc & {
     // "Label: value" with a hairline filler when the value is blank.
     // All four fill-in lines END at the same x so the column reads as one
     // aligned block (date line included — earlier it was 56pt shorter).
+    // The line sits BELOW the baseline (y − 3) like a form field on paper —
+    // not mid-height through the text.
     const fieldLine = (label: string, value: string | null, x: number, lineEndX: number, y: number, bold = false) => {
       const fLabel = ctx.hasCJK(label) ? ctx.cjk : ctx.helv
       page.drawText(label, { x, y, size: 8, font: fLabel, color: MUTED })
@@ -619,7 +621,7 @@ export async function buildQuotePdf(opts: BaseDoc & {
         const fVal = ctx.hasCJK(value) ? ctx.cjk : bold ? ctx.helvBold : ctx.helv
         page.drawText(value, { x: startX, y, size: 9, font: fVal, color: INK })
       } else {
-        page.drawLine({ start: { x: startX, y: y + 2 }, end: { x: lineEndX, y: y + 2 }, thickness: LINE_FILL, color: HAIR })
+        page.drawLine({ start: { x: startX, y: y - 3 }, end: { x: lineEndX, y: y - 3 }, thickness: LINE_FILL, color: HAIR })
       }
     }
 
