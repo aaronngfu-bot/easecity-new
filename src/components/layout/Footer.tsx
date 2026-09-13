@@ -85,7 +85,7 @@ export function Footer() {
           ))}
         </div>
 
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-8 sm:flex-row">
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-border pt-10 sm:flex-row">
           <p className="text-xs text-text-muted">
             © {new Date().getFullYear()} EaseCity Technologies Limited. All rights reserved.
           </p>

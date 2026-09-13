@@ -359,16 +359,17 @@ async function drawCompanyChop(
  *  doc-language COPY table (single-language documents). */
 async function drawLetterhead(doc: PDFDocument, page: import('pdf-lib').PDFPage, ctx: Ctx, title: string, company: CompanyPayDetails) {
   const M = 54
-  // Vertical rhythm: top margin = footer bottom margin = 42pt
-  // (page 842 → content top 800; footer note baseline 42).
+  // Vertical rhythm: content top 792 (title baseline), footer note baseline 42.
+  // Title baseline sits 16pt below the logo top so the big type doesn't hug
+  // the page edge — the logo and title cap-tops align optically.
   try {
     const img = await doc.embedPng(logoBytes())
     const h = 32
     const w = (img.width / img.height) * h
-    // Align logo top with the doc title top (title cap-top ≈ 800)
-    page.drawImage(img, { x: M, y: 800 - h, width: w, height: h })
+    // Align logo top with the doc title top (title cap-top ≈ 792)
+    page.drawImage(img, { x: M, y: 792 - h, width: w, height: h })
   } catch {
-    ctx.draw(page, 'EaseCity', M, 778, 16, { bold: true })
+    ctx.draw(page, 'EaseCity', M, 770, 16, { bold: true })
   }
   // Company block under logo: registered name + address + contact row
   // (web / phone / email, each prefixed with a small glyph). Fixed budget
@@ -383,8 +384,9 @@ async function drawLetterhead(doc: PDFDocument, page: import('pdf-lib').PDFPage,
   // Contact row with shared vector icons (globe / phone / envelope)
   drawContactRow(page, ctx, { x: M, baselineY: ly - 11 })
 
-  // Doc title top-right (single big title; mono-language documents)
-  ctx.draw(page, title, 595 - M, 800, 20, { bold: true, alignRight: 595 - M })
+  // Doc title top-right (single big title; mono-language documents) —
+  // baseline 792: cap-top ≈ 792+14 ≈ 806, comfortably below the page edge
+  ctx.draw(page, title, 595 - M, 784, 20, { bold: true, alignRight: 595 - M })
 
   // Double rule: 1.6pt dark + hairline — formal document staple, prints crisply in mono
   page.drawLine({ start: { x: M, y: 696 }, end: { x: 595 - M, y: 696 }, thickness: LINE_HEAVY, color: HAIR_DARK })
@@ -721,9 +723,8 @@ export async function buildQuotePdf(opts: BaseDoc & {
     p2.drawText(number, { x: M, y: 60, size: 8, font: ctx.helv, color: MUTED })
   }
 
-  // Browser-tab/file title = document number (metadata Title shows in the
-  // PDF viewer tab and in "Save as").
-  doc.setTitle(`${L(lang, 'quotation')} ${number}`)
+  // Browser-tab/file title = document number only
+  doc.setTitle(number)
   doc.setProducer('EaseCity')
   doc.setCreator('EaseCity Technologies Limited')
 
@@ -833,8 +834,8 @@ export async function buildReceiptPdf(opts: BaseDoc & {
 
   drawFooter(ctx, page, L(lang, 'footerReceipt'), '')
 
-  // Browser-tab/file title = document number
-  doc.setTitle(`${L(lang, 'receipt')} ${number}`)
+  // Browser-tab/file title = document number only
+  doc.setTitle(number)
   doc.setProducer('EaseCity')
   doc.setCreator('EaseCity Technologies Limited')
 
