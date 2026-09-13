@@ -281,41 +281,52 @@ export default function PillNav({ items, className = '' }: PillNavProps) {
         </nav>
 
         <div className="mobile-menu-foot">
-          <div className="mobile-seg" role="group" aria-label={t.a11y.language}>
-            <button
-              type="button"
-              onClick={() => setLanguage('en')}
-              className={language === 'en' ? 'is-active' : ''}
-              aria-label={t.a11y.switchToEnglish}
-              aria-pressed={language === 'en'}
-              tabIndex={mobileMenuOpen ? 0 : -1}
-            >
-              EN
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage('zh')}
-              className={language === 'zh' ? 'is-active' : ''}
-              aria-label={t.a11y.switchToChinese}
-              aria-pressed={language === 'zh'}
-              tabIndex={mobileMenuOpen ? 0 : -1}
-            >
-              繁中
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage('zh-CN')}
-              className={language === 'zh-CN' ? 'is-active' : ''}
-              aria-label={t.a11y.switchToSimplified}
-              aria-pressed={language === 'zh-CN'}
-              tabIndex={mobileMenuOpen ? 0 : -1}
-            >
-              简体
-            </button>
+          {/* Contact block — same hotline/address across all headers */}
+          <div className="mobile-menu-contact" aria-label="Contact">
+            <a href="tel:+85239971396" className="mobile-menu-contact-link" tabIndex={mobileMenuOpen ? 0 : -1}>
+              3997 1396
+            </a>
+            <a href="mailto:admin@easecity.hk" className="mobile-menu-contact-link" tabIndex={mobileMenuOpen ? 0 : -1}>
+              admin@easecity.hk
+            </a>
           </div>
-          <div className="mobile-menu-theme">
-            <ThemeToggle />
-            <span className="text-sm text-text-muted">{t.a11y.theme}</span>
+          <div className="mobile-menu-foot-row">
+            <div className="mobile-seg" role="group" aria-label={t.a11y.language}>
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={language === 'en' ? 'is-active' : ''}
+                aria-label={t.a11y.switchToEnglish}
+                aria-pressed={language === 'en'}
+                tabIndex={mobileMenuOpen ? 0 : -1}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('zh')}
+                className={language === 'zh' ? 'is-active' : ''}
+                aria-label={t.a11y.switchToChinese}
+                aria-pressed={language === 'zh'}
+                tabIndex={mobileMenuOpen ? 0 : -1}
+              >
+                繁中
+              </button>
+              <button
+                type="button"
+                onClick={() => setLanguage('zh-CN')}
+                className={language === 'zh-CN' ? 'is-active' : ''}
+                aria-label={t.a11y.switchToSimplified}
+                aria-pressed={language === 'zh-CN'}
+                tabIndex={mobileMenuOpen ? 0 : -1}
+              >
+                简体
+              </button>
+            </div>
+            <div className="mobile-menu-theme">
+              <ThemeToggle />
+              <span className="text-sm text-text-muted">{t.a11y.theme}</span>
+            </div>
           </div>
         </div>
       </aside>

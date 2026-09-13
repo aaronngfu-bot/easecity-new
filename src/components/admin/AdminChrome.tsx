@@ -58,6 +58,15 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="border-t border-border p-3">
+          {/* Contact block — same hotline/email across all headers */}
+          <div className="mb-2 space-y-1 px-3 py-2 font-mono text-[11px] text-text-muted">
+            <a href="tel:+85239971396" className="block transition-colors hover:text-signal">
+              3997 1396
+            </a>
+            <a href="mailto:admin@easecity.hk" className="block transition-colors hover:text-signal">
+              admin@easecity.hk
+            </a>
+          </div>
           <Link
             href="/"
             className="flex min-h-10 items-center gap-2 rounded-md px-3 text-sm text-text-muted transition-colors hover:bg-bg-surface hover:text-signal"

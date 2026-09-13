@@ -53,6 +53,31 @@ export function QuoteForm({
   const addItem = () => setItems((prev) => [...prev, { description: '', qty: '1', price: '' }])
   const removeItem = (i: number) => setItems((prev) => (prev.length > 1 ? prev.filter((_, idx) => idx !== i) : prev))
 
+  // Blank sample template — a fillable skeleton the team edits per quote.
+  // Only fills empty fields; never overwrites typed content.
+  const loadSample = () => {
+    if (locked) return
+    setClientName((v) => v || 'Client Company Ltd 客戶有限公司')
+    setClientEmail((v) => v || 'contact@client.com')
+    const today = new Date()
+    const valid = new Date(today.getTime() + 30 * 864e5)
+    setValidUntil((v) => v || valid.toISOString().slice(0, 10))
+    setNotes((v) =>
+      v ||
+      'Quotation includes two rounds of design revisions. Hosting and third-party subscription fees are billed at cost.\n報價已包括兩次設計修改；代管及第三方訂閱費用實報實銷。'
+    )
+    setItems((prev) =>
+      prev.map((it, i) =>
+        it.description || it.price
+          ? it
+          : [
+              { description: 'Service / deliverable one — brief scope summary 項目一（簡述範圍）', qty: '1', price: '0.00' },
+              { description: 'Service / deliverable two — optional second line 項目二（可刪）', qty: '1', price: '0.00' },
+            ][i] ?? it,
+      ),
+    )
+  }
+
   const total = items.reduce((sum, it) => {
     const q = parseFloat(it.qty) || 0
     const p = parseFloat(it.price) || 0
@@ -138,9 +163,14 @@ export function QuoteForm({
         <div className="flex items-center justify-between">
           <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">Line items</span>
           {!locked && (
-            <button type="button" onClick={addItem} className="text-xs text-signal hover:underline">
-              + Add item
-            </button>
+            <div className="flex items-center gap-4">
+              <button type="button" onClick={loadSample} className="text-xs text-text-muted underline-offset-2 hover:text-signal hover:underline">
+                Load blank sample
+              </button>
+              <button type="button" onClick={addItem} className="text-xs text-signal hover:underline">
+                + Add item
+              </button>
+            </div>
           )}
         </div>
         <div className="space-y-2">

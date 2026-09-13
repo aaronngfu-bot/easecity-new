@@ -721,6 +721,12 @@ export async function buildQuotePdf(opts: BaseDoc & {
     p2.drawText(number, { x: M, y: 60, size: 8, font: ctx.helv, color: MUTED })
   }
 
+  // Browser-tab/file title = document number (metadata Title shows in the
+  // PDF viewer tab and in "Save as").
+  doc.setTitle(`${L(lang, 'quotation')} ${number}`)
+  doc.setProducer('EaseCity')
+  doc.setCreator('EaseCity Technologies Limited')
+
   return doc.save()
 }
 
@@ -826,6 +832,11 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   }
 
   drawFooter(ctx, page, L(lang, 'footerReceipt'), '')
+
+  // Browser-tab/file title = document number
+  doc.setTitle(`${L(lang, 'receipt')} ${number}`)
+  doc.setProducer('EaseCity')
+  doc.setCreator('EaseCity Technologies Limited')
 
   return doc.save()
 }

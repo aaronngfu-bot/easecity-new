@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { Phone, Mail, MapPin } from 'lucide-react'
 import { useLanguage } from '@/context/LanguageContext'
 import { BrandMark } from '@/components/brand/BrandMark'
 
@@ -33,8 +34,8 @@ export function Footer() {
   return (
     <footer className="relative overflow-hidden border-t border-border bg-bg-void">
       <div className="absolute inset-0 control-grid opacity-20" />
-      <div className="container-max relative z-10 pb-8 pt-16">
-        <div className="mb-12 grid grid-cols-2 gap-10 md:grid-cols-5">
+      <div className="container-max relative z-10 pb-10 pt-24">
+        <div className="mb-14 grid grid-cols-2 gap-10 md:grid-cols-5">
           <div className="col-span-2 md:col-span-2">
             <Link href="/" className="group mb-4 inline-flex items-center gap-2.5">
               <BrandMark size={36} />
@@ -46,6 +47,21 @@ export function Footer() {
             <p className="max-w-xs text-sm leading-relaxed text-text-secondary">
               {f.brandDesc}
             </p>
+            {/* Contact block — mirrors the PDF letterhead footer */}
+            <div className="mt-5 space-y-1.5 text-sm text-text-secondary">
+              <a href="tel:+85239971396" className="flex items-center gap-2 transition-colors hover:text-signal">
+                <Phone size={14} className="text-signal/70" aria-hidden />
+                3997 1396
+              </a>
+              <a href="mailto:admin@easecity.hk" className="flex items-center gap-2 transition-colors hover:text-signal">
+                <Mail size={14} className="text-signal/70" aria-hidden />
+                admin@easecity.hk
+              </a>
+              <p className="flex items-start gap-2 text-xs leading-relaxed text-text-muted">
+                <MapPin size={14} className="mt-0.5 shrink-0 text-signal/70" aria-hidden />
+                Room B7, 4/F, Luen Hing Factory Building, 109 King Lam Street, Cheung Sha Wan, Hong Kong
+              </p>
+            </div>
           </div>
 
           {Object.entries(footerLinks).map(([group, links]) => (
