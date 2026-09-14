@@ -554,7 +554,7 @@ export async function buildQuotePdf(opts: BaseDoc & {
     return by
   }
   const paymentEnd = Math.min(y, 360) - 6 - 20 - paymentRows.length * 17
-  const paymentFits = paymentEnd >= 264 // 12pt clear of the pinned sig top (252)
+  const paymentFits = paymentEnd >= 276 // 12pt clear of the pinned sig top (264)
   const paymentOnPage2 = !paymentFits
   if (paymentFits) {
     const py = Math.min(y, 360) - 6
@@ -565,14 +565,14 @@ export async function buildQuotePdf(opts: BaseDoc & {
   // block — see tcBlock call below drawFooter's position.)
 
   // ── Approval & signature block ──────────────────────────────────────────
-  // Formal two-column acceptance, PINNED: top rule at y=252, bottom
-  // (Company row) ends ~y=162, safely above the footer rule (y=82).
-  // Anything above that cannot fit moves to page 2 (notes / payment block).
+  // Formal two-column acceptance, PINNED: top rule at y=264, bottom
+  // (Company row fill-line) ends ~y=168 — 12pt+ clear of the footer rule
+  // (y=82). Anything above that cannot fit moves to page 2.
   // Left column (client) x = M..270, right column (company) x = 340..541.
   // BOTH columns share the same four rows under the line — the person who
   // requests the quote is often NOT the person who signs, so identity is
   // recorded explicitly: Name / Title / Date / Company.
-  const sigTop = 252
+  const sigTop = 264
   {
     let sy = sigTop
     page.drawLine({ start: { x: M, y: sy }, end: { x: 595 - M, y: sy }, thickness: LINE_HAIR, color: HAIR })
