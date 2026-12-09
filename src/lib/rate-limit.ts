@@ -62,8 +62,21 @@ export function getUpstashRedis(): Redis | null {
     redisClient = null
     return null
   }
-  redisClient = new Redis({ url, token })
+  // No retries: a dead database (e.g. an unresolvable host) otherwise holds
+  // every rate-limited request for many seconds of backoff.
+  redisClient = new Redis({ url, token, retry: { retries: 0 } })
   return redisClient
+}
+
+const UPSTASH_TIMEOUT_MS = 1500
+const UPSTASH_COOLDOWN_MS = 5 * 60_000
+let upstashDownUntil = 0
+
+function withTimeout<T>(p: Promise<T>): Promise<T> {
+  return Promise.race([
+    p,
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Upstash timeout')), UPSTASH_TIMEOUT_MS)),
+  ])
 }
 
 /**
@@ -75,7 +88,7 @@ async function rateLimitUpstash(
   windowMs: number
 ): Promise<RateLimitResult> {
   const redis = getUpstashRedis()
-  if (!redis) {
+  if (!redis || Date.now() < upstashDownUntil) {
     return rateLimitMemory(identifier, limit, windowMs)
   }
 
@@ -83,10 +96,10 @@ async function rateLimitUpstash(
   const windowStart = Math.floor(now / windowMs) * windowMs
   const key = `rl:v1:${identifier}:${windowStart}`
   try {
-    const count = await redis.incr(key)
+    const count = await withTimeout(redis.incr(key))
     if (count === 1) {
       const ttlMs = windowStart + windowMs - now + 500
-      await redis.pexpire(key, Math.max(1000, ttlMs))
+      await withTimeout(redis.pexpire(key, Math.max(1000, ttlMs)))
     }
 
     const resetIn = Math.max(0, windowStart + windowMs - now)
@@ -95,11 +108,14 @@ async function rateLimitUpstash(
       return { allowed: false, remaining: 0, resetIn }
     }
     return { allowed: true, remaining: limit - count, resetIn }
-  } catch {
+  } catch (e) {
     // Upstash connection failed (DNS, timeout, etc.) — fall back to
-    // in-memory so the request doesn't 500. This is safe for single-
-    // instance dev; production multi-instance would lose cross-
-    // instance rate limiting but stays available.
+    // in-memory so the request doesn't 500, and skip Upstash for a few
+    // minutes so later requests don't each wait for the timeout. Safe for
+    // single-instance dev; production multi-instance loses cross-instance
+    // rate limiting meanwhile but stays available and fast.
+    if (Date.now() >= upstashDownUntil) console.warn('[rate-limit] Upstash unavailable, using in-memory limits:', e instanceof Error ? e.message : e)
+    upstashDownUntil = Date.now() + UPSTASH_COOLDOWN_MS
     return rateLimitMemory(identifier, limit, windowMs)
   }
 }

@@ -31,3 +31,9 @@ export function isAdmin(role: string): boolean {
 export function isSuperAdmin(role: string): boolean {
   return role === 'SUPER_ADMIN'
 }
+
+/** Profile, password and sessions of another account: a super admin manages
+ *  every account, an admin manages member accounts only. */
+export function canManageAccount(actorRole: string, targetRole: string): boolean {
+  return isSuperAdmin(actorRole) || (isAdmin(actorRole) && targetRole === 'MEMBER')
+}

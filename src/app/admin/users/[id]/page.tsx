@@ -3,7 +3,7 @@ export const revalidate = 0
 import { notFound, redirect } from 'next/navigation'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
-import { isAdmin } from '@/lib/permissions'
+import { canManageAccount, isAdmin, isSuperAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
 import { getAdminT } from '@/lib/admin-lang'
@@ -13,6 +13,7 @@ import { orderRef } from '@/lib/order-client'
 import { StatusBadge } from '@/components/admin/DocStatus'
 import { RoleBadge, UserStatusBadge } from '../badges'
 import { UserRoleForm } from './UserRoleForm'
+import { DeleteUserPanel, PasswordPanel, ProfileCard } from './AccountPanels'
 
 export default async function AdminUserDetailPage({
   params,
@@ -36,12 +37,12 @@ export default async function AdminUserDetailPage({
 
   if (!user) notFound()
 
-  const field = (label: string, value: React.ReactNode) => (
-    <div>
-      <p className="mb-1 text-xs text-text-muted">{label}</p>
-      <div className="text-sm text-text-primary">{value}</div>
-    </div>
-  )
+  const isSelf = user.id === session.user.id
+  const canManage = !isSelf && canManageAccount(session.user.role, user.role)
+  const displayName = user.name || user.email
+  const deleteBlocked = !isSuperAdmin(session.user.role)
+    ? tu.deleteSuperOnly
+    : user._count.orders || user._count.auditLogs ? tu.deleteBlocked : null
 
   return (
     <div className="space-y-6">
@@ -60,15 +61,18 @@ export default async function AdminUserDetailPage({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          <div className="rounded-lg border border-border bg-bg-surface p-6">
-            <h2 className="mb-4 font-display text-sm font-semibold text-text-primary">{tu.profile}</h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {field(tu.name, user.name || '—')}
-              {field(t.common.email, <a href={`mailto:${user.email}`} className="hover:text-signal">{user.email}</a>)}
-              {field(tu.joined, adminDate(user.createdAt, lang))}
-              {field(tu.signIn, user.hashedPassword ? tu.password : tu.oauth)}
-            </div>
-          </div>
+          <ProfileCard
+            userId={user.id}
+            name={user.name}
+            email={user.email}
+            canEdit={isSelf || canManage}
+            rows={[
+              { label: tu.name, value: user.name || '—' },
+              { label: t.common.email, value: <a href={`mailto:${user.email}`} className="hover:text-signal">{user.email}</a> },
+              { label: tu.joined, value: adminDate(user.createdAt, lang) },
+              { label: tu.signIn, value: user.hashedPassword ? tu.password : tu.oauth },
+            ]}
+          />
 
           <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
             <div className="border-b border-border px-5 py-4">
@@ -121,8 +125,21 @@ export default async function AdminUserDetailPage({
             currentRole={user.role}
             currentStatus={user.status}
             actorRole={session.user.role}
-            isSelf={user.id === session.user.id}
+            isSelf={isSelf}
           />
+
+          {isSelf ? (
+            <div className="rounded-lg border border-border bg-bg-surface p-6 text-xs leading-relaxed text-text-muted">
+              {tu.ownAccountNote}{' '}
+              <Link href="/admin/account" className="font-medium text-signal hover:text-signal-light">{tu.myAccount} →</Link>
+            </div>
+          ) : canManage ? (
+            <PasswordPanel userId={user.id} displayName={displayName} hasPassword={!!user.hashedPassword} />
+          ) : (
+            <p className="rounded-lg border border-border bg-bg-surface p-6 text-xs leading-relaxed text-text-muted">{tu.credentialsLocked}</p>
+          )}
+
+          {!isSelf && <DeleteUserPanel userId={user.id} displayName={displayName} blockedReason={deleteBlocked} />}
         </div>
       </div>
     </div>

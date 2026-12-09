@@ -64,13 +64,14 @@ export default async function AdminLogsPage() {
                   ? Object.keys(changes.after).filter((k) => changes.before![k] !== changes.after![k])
                   : []
               const title = typeof changes?.title === 'string' ? changes.title : null
+              const label = targets.get(log.targetId)
               const target =
-                log.targetType === 'User' ? (
-                  <Link href={`/admin/users/${log.targetId}`} className="text-text-secondary hover:text-signal">
-                    {targets.get(log.targetId) ?? log.targetId.slice(-6)}
-                  </Link>
+                log.action.startsWith('account.') ? null
+                : log.targetType !== 'User' ? <span className="text-text-secondary">{title ?? log.targetId.slice(-6)}</span>
+                : label ? (
+                  <Link href={`/admin/users/${log.targetId}`} className="text-text-secondary hover:text-signal">{label}</Link>
                 ) : (
-                  <span className="text-text-secondary">{title ?? log.targetId.slice(-6)}</span>
+                  <span className="text-text-secondary">{typeof changes?.email === 'string' ? changes.email : log.targetId.slice(-6)}</span>
                 )
               return (
                 <div key={log.id} className="flex items-start justify-between gap-4 px-5 py-4 transition-colors hover:bg-bg-void/60">
@@ -78,14 +79,14 @@ export default async function AdminLogsPage() {
                     <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
                       <span className="font-medium text-text-primary">{log.user.name || log.user.email}</span>
                       <span className="text-text-muted">{tl.actions[log.action] ?? log.action}</span>
-                      <span className="text-xs text-text-muted">{tl.targets[log.targetType] ?? log.targetType}</span>
+                      {log.targetType !== 'User' && <span className="text-xs text-text-muted">{tl.targets[log.targetType] ?? log.targetType}</span>}
                       {target}
                     </p>
                     {diff.length > 0 && (
                       <ul className="space-y-0.5 text-xs">
                         {diff.map((k) => (
                           <li key={k} className="text-text-muted">
-                            {k === 'role' ? t.users.role : k === 'status' ? t.users.status : k}:{' '}
+                            {k === 'role' ? t.users.role : k === 'status' ? t.users.status : k === 'name' ? t.users.name : k === 'email' ? t.common.email : k}:{' '}
                             <span className="text-text-secondary line-through decoration-text-muted/60">{word(changes!.before![k], t)}</span>
                             {' → '}
                             <span className="text-text-primary">{word(changes!.after![k], t)}</span>

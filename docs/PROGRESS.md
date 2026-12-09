@@ -5,7 +5,17 @@
 
 ---
 
-## Last session: 2026-12-09 (admin console audit: every page bilingual, row menus fixed, status guide)
+## Last session: 2026-12-10 (admin user management; company logo in admin; rate-limit fail-fast)
+
+**Summary**: Admin user management: create users (generated one-time or typed password), search and role/status filters on the list, edit name/email, set or generate a new password, "sign out everywhere", permanent delete (super admin; only accounts with no orders or logged admin actions), and a My account page (`/admin/account`) to change one's own password (current password required, rate-limited) or sign out other devices — the browser signs straight back in. Admins manage member accounts; only a super admin touches admin accounts (`canManageAccount`). Sessions now honour `User.sessionsValidAfter` (migration `20261210010000_user_sessions_valid_after`): the JWT callback re-reads status, role and revocation every 60s, so suspension, role changes and password resets reach open sessions within a minute. Admin sidebar shows the EaseCity mark (`BrandMark`) and the signed-in user with My account / Sign out. Found the Upstash Redis host no longer resolves (rate-limited requests took ~5s in production, 47s locally); `rate-limit.ts` now uses no retries, a 1.5s timeout and a 5-minute cooldown to the in-memory fallback.
+
+**Files changed**: `src/actions/users.ts`, `src/lib/{password-policy,permissions,audit,auth,rate-limit,admin-i18n}.ts`, `src/types/next-auth.d.ts`, `src/app/admin/users/**`, `src/app/admin/account/**`, `src/app/admin/logs/page.tsx`, `src/components/admin/AdminChrome.tsx`, `src/components/{PillNav,pricing/PricingCards}.tsx`, `prisma/schema.prisma` + migration.
+
+**Verified**: `tsc`, `next lint`, `next build` clean; Playwright end-to-end with disposable accounts (cleaned up): create + sign in, search, rename, reset (old password rejected, pre-reset session revoked after recheck, post-reset session kept), own password change keeps the session, admin locked out of super-admin credentials, delete.
+
+---
+
+## Previous session: 2026-12-09 (admin console audit: every page bilingual, row menus fixed, status guide)
 
 **Summary**: Audited every admin page in EN and 繁中 with a local Playwright pass (all 200, no console errors). Translated the pages still in English: users list / detail / role form, live-support inbox and console (shared with the magic-link page), contact forms, audit log, blog, page images (incl. 繁中 slot labels and size notes), chart tooltips. Row "More" menu was clipped by the table's overflow: now portalled with fixed positioning, flips up near the bottom, closes on scroll / Esc, and lists every non-inline action (Chinese PDF and client view were missing); confirm and issue-receipt dialogs portalled too; row actions no longer wrap. Stray "—" under the created date removed when the creator is unknown. List pages for quotes, invoices, orders and receipts gained status filter chips with counts (`?status=`) and a "What do the statuses mean?" legend (`StatusFilter`). Sidebar grouped (sales documents / clients & enquiries / website content / system) with icons and an active-page highlight; labels aligned with page titles. Contact forms gained Reply by email + mark read / replied / archive (`actions/contacts.ts`). Admins can no longer change their own role or status (UI + API). Locked the seed demo account `user@easecity.com` (random password); `admin@easecity.com` left for the owner.
 
@@ -83,12 +93,15 @@ See `docs/FOUNDER_TODO.md`.
 
 1. Production hosting, email, rate-limit, and deny-list storage choices.
 2. Production secrets: Stripe Price IDs, webhook secret, Ed25519 key, hosted env.
+3. Upstash Redis host (`UPSTASH_REDIS_REST_URL`) no longer resolves (2026-12-10) — create a new database and update the env vars on Vercel, or remove them; until then rate limits are per-instance memory.
 
 See `docs/WEB_TEAM_TASKS.md`.
 
 ---
 
 ## Recent changes log
+
+- 2026-12-10 — Admin user management (create, search/filter, edit profile, set/generate password, sign out everywhere, delete, My account with own password change); sessions revocable via `User.sessionsValidAfter` (60s recheck); EaseCity mark in the admin sidebar; rate limiter fails fast when Upstash is down (host found unresolvable).
 
 - 2026-12-09 — Admin audit: users, support, contacts, logs, blog, media and charts translated (EN / 繁中); row "More" menu no longer clipped (portal, flips up, Esc); status filters + status legend on document lists; grouped sidebar with active state; contact-form reply / status actions; self role/status change blocked; seed demo user locked.
 

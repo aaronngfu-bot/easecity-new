@@ -8,6 +8,8 @@ import { guardNextAuthUrl } from './site-url'
 
 guardNextAuthUrl()
 
+const SESSION_RECHECK_MS = 60_000
+
 const googleClientId = process.env.GOOGLE_CLIENT_ID
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET
 
@@ -94,22 +96,38 @@ export const authOptions: NextAuthOptions = {
       return true
     },
     async jwt({ token, user }) {
+      const now = Date.now()
       if (user) {
         token.id = user.id
         token.role = (user as { role?: string }).role ?? 'MEMBER'
+        token.authAt = now
+        token.checkedAt = now
+        token.revoked = false
+        return token
       }
+      if (token.revoked || !token.id) return token
 
-      if (token.id && !token.role) {
+      // Suspension, role changes, password resets and "sign out everywhere"
+      // reach sessions that are already open within a minute.
+      if (!token.role || !token.checkedAt || now - token.checkedAt > SESSION_RECHECK_MS) {
         const dbUser = await prisma.user.findUnique({
-          where: { id: token.id as string },
-          select: { role: true },
+          where: { id: token.id },
+          select: { role: true, status: true, sessionsValidAfter: true },
         })
-        token.role = dbUser?.role ?? 'MEMBER'
+        const signedInAt = token.authAt ?? 0
+        if (!dbUser || dbUser.status !== 'ACTIVE' || (dbUser.sessionsValidAfter && dbUser.sessionsValidAfter.getTime() > signedInAt)) {
+          return { revoked: true, id: '', role: '' }
+        }
+        token.role = dbUser.role
+        token.checkedAt = now
       }
 
       return token
     },
     async session({ session, token }) {
+      if (token.revoked || !token.id) {
+        return { expires: session.expires } as typeof session
+      }
       if (session.user) {
         session.user.id = token.id as string
         session.user.role = token.role as string

@@ -52,7 +52,7 @@ export default function PillNav({ items, className = '' }: PillNavProps) {
   }, [mobileMenuOpen])
 
   // Nav stays pinned & visible — no hide-on-scroll-down behavior.
-  const authed = status === 'authenticated'
+  const authed = status === 'authenticated' && !!session?.user
 
   const getItemLabel = (item: NavItem) =>
     item.labelKey ? (t.nav[item.labelKey as keyof typeof t.nav] ?? item.label) : item.label

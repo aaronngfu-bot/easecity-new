@@ -4,8 +4,10 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
   FileSpreadsheet, FileText, Image as ImageIcon, Inbox, LayoutDashboard, MessagesSquare, PenSquare,
-  Receipt, ScrollText, Settings, ShoppingCart, Users, type LucideIcon,
+  LogOut, Receipt, ScrollText, Settings, ShoppingCart, UserCircle, Users, type LucideIcon,
 } from 'lucide-react'
+import { signOut, useSession } from 'next-auth/react'
+import { BrandMark } from '@/components/brand/BrandMark'
 import { useLanguage } from '@/context/LanguageContext'
 import { adminT, toAdminLang, type AdminLang, type AdminStrings } from '@/lib/admin-i18n'
 import { SkipLink } from '@/components/a11y/SkipLink'
@@ -84,23 +86,15 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
   const { t, language } = useLanguage()
   const at = adminT(toAdminLang(language))
   const pathname = usePathname() ?? ''
+  const me = useSession().data?.user
 
   return (
     <div className="flex h-screen overflow-hidden bg-bg-void text-text-primary">
       <SkipLink />
       <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-bg-void">
         <div className="flex h-16 items-center border-b border-border px-5">
-          <Link href="/admin" className="flex min-w-0 items-center gap-2">
-            <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-signal/30 bg-signal/10">
-              <svg viewBox="0 0 36 36" className="h-5 w-5" aria-hidden="true">
-                <circle cx="18" cy="6" r="1.2" fill="#52525b" />
-                <circle cx="30" cy="18" r="1.2" fill="#52525b" />
-                <circle cx="18" cy="30" r="1.2" fill="#52525b" />
-                <circle cx="6" cy="18" r="1.2" fill="#52525b" />
-                <circle cx="18" cy="18" r="3.5" fill="#00e5cc" opacity="0.3" />
-                <circle cx="18" cy="18" r="2" fill="#00e5cc" />
-              </svg>
-            </div>
+          <Link href="/admin" className="flex min-w-0 items-center gap-2.5">
+            <BrandMark size={30} />
             <span className="min-w-0 truncate font-display text-sm font-semibold tracking-[-0.03em] text-text-primary">
               EaseCity{' '}
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-signal">
@@ -138,22 +132,43 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
             </div>
           ))}
         </nav>
-        <div className="border-t border-border p-3">
+        <div className="space-y-1 border-t border-border p-3">
           {/* Contact block — same hotline/email across all headers */}
-          <div className="mb-2 space-y-1 px-3 py-2 font-mono text-[11px] text-text-muted">
-            <a href="tel:+85239971396" className="block transition-colors hover:text-signal">
-              3997 1396
-            </a>
-            <a href="mailto:info@easecity.hk" className="block transition-colors hover:text-signal">
-              info@easecity.hk
-            </a>
+          <div className="flex flex-wrap gap-x-3 px-3 pb-1 font-mono text-[11px] text-text-muted">
+            <a href="tel:+85239971396" className="transition-colors hover:text-signal">3997 1396</a>
+            <a href="mailto:info@easecity.hk" className="transition-colors hover:text-signal">info@easecity.hk</a>
           </div>
-          <Link
-            href="/"
-            className="flex min-h-10 items-center gap-2 rounded-md px-3 text-sm text-text-muted transition-colors hover:bg-bg-surface hover:text-signal"
-          >
-            {t.admin.backToSite}
-          </Link>
+          {me && (
+            <Link
+              href="/admin/account"
+              aria-current={pathname === '/admin/account' ? 'page' : undefined}
+              className={`flex min-h-11 items-center gap-3 rounded-md border px-3 py-1.5 transition-colors ${
+                pathname === '/admin/account' ? 'border-signal/25 bg-signal/10' : 'border-transparent hover:border-border hover:bg-bg-surface'
+              }`}
+            >
+              <UserCircle size={18} className="shrink-0 text-text-muted" aria-hidden />
+              <span className="min-w-0">
+                <span className="block truncate text-sm text-text-primary">{me.name || me.email}</span>
+                <span className="block truncate text-[11px] text-text-muted">{at.users.myAccount}</span>
+              </span>
+            </Link>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href="/"
+              className="flex min-h-9 items-center rounded-md px-3 text-xs text-text-muted transition-colors hover:bg-bg-surface hover:text-signal"
+            >
+              {t.admin.backToSite}
+            </Link>
+            <button
+              type="button"
+              onClick={() => signOut({ callbackUrl: '/login' })}
+              className="flex min-h-9 items-center gap-1.5 rounded-md px-3 text-xs text-text-muted transition-colors hover:bg-bg-surface hover:text-status-danger"
+            >
+              <LogOut size={13} aria-hidden />
+              {at.users.signOut}
+            </button>
+          </div>
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">

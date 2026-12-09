@@ -158,7 +158,7 @@ function PricingCard({ plan, whatsIncluded }: { plan: PlanData; whatsIncluded: s
       return
     }
     if (!plan.priceId) return
-    if (!session) {
+    if (!session?.user) {
       router.push('/register?callbackUrl=/pricing')
       return
     }

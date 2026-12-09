@@ -7,8 +7,11 @@ export async function logAction(params: {
   targetId: string
   changes?: Record<string, unknown>
   request?: Request
+  /** For server actions, which have headers() instead of a Request. */
+  headers?: Pick<Headers, 'get'>
 }) {
-  const { userId, action, targetType, targetId, changes, request } = params
+  const { userId, action, targetType, targetId, changes } = params
+  const request = params.request ?? (params.headers ? { headers: params.headers } : undefined)
 
   await prisma.auditLog.create({
     data: {

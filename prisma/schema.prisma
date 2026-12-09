@@ -19,6 +19,8 @@ model User {
   image          String?
   role           String    @default("MEMBER") // SUPER_ADMIN, ADMIN, MEMBER
   status         String    @default("ACTIVE") // ACTIVE, SUSPENDED, DELETED
+  /// Sessions signed in before this moment are rejected (password reset, "sign out everywhere").
+  sessionsValidAfter DateTime?
   stripeCustomerId String? @unique
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
