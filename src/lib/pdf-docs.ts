@@ -630,6 +630,7 @@ interface SalesDocOpts extends BaseDoc {
   chopUrlOverride?: string | null // test/preview: draw chop from this data URI instead of the SiteSetting URL
   signature?: { pngDataUri: string; signerName: string; signedAt: Date } | null
   paymentTerms?: string // this document's Payment Terms (falls back to the settings text)
+  acceptedByPo?: boolean // approved corporate client: accepts by PO, so no "sign and return" prompt
   poNumber?: string | null // the client's purchase order number
   // A T&C text to print instead of the current default — a quote's frozen
   // snapshot, or a draft in review previews. termsSize fixes the size
@@ -991,7 +992,10 @@ async function buildSalesDocPdf(
 
   drawFooters(
     doc, ctx, lang, number,
-    L(lang, invoice ? 'footerInvoice' : signature ? 'footerQuoteSigned' : 'footerQuoteBlank'),
+    invoice ? L(lang, 'footerInvoice')
+      : signature ? L(lang, 'footerQuoteSigned')
+        : opts.acceptedByPo ? ''
+          : L(lang, 'footerQuoteBlank'),
   )
 
   // Browser-tab/file title = document number only

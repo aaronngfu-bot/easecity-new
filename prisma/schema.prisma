@@ -337,6 +337,20 @@ model Message {
 
 // ─── Audit Logs ───
 
+/// 單據活動紀錄（報價／發票／收據／訂單）：誰在何時做了甚麼。actor 可為員工、客戶或系統。
+model DocEvent {
+  id        String   @id @default(cuid())
+  docType   String // quote | invoice | receipt | order
+  docId     String
+  action    String // created | updated | sent | link_reset | po_recorded | confirmed | signed_pdf | invoiced | cancelled | ...
+  actorId   String? // 員工 User.id；客戶／系統為空
+  actorName String? // 當時顯示名稱（員工姓名或電郵；客戶名稱；"System"）
+  detail    String? // 簡短說明，例如收件電郵、修改欄位
+  createdAt DateTime @default(now())
+
+  @@index([docType, docId, createdAt])
+}
+
 model AuditLog {
   id         String   @id @default(cuid())
   userId     String

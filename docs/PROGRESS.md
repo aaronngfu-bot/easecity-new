@@ -174,6 +174,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 
 ## Recent changes log
 
+- 2026-12-09 — Admin console: quote and invoice detail pages now open on a read-only overview (client incl. phone, commercial terms, acceptance, linked documents, created / last sent by) with an activity log (`DocEvent`, migration `20261209180000_doc_events`; legacy moments reconstructed from timestamps); edit form, PO and signatory sections collapse below. Action bar / list rows with confirm dialogs (send, reset link, cancel, void, delete), non-destructive "Copy link" (`quoteLink`), new `voidInvoice`. PO-client quotes drop the "sign and return" footer.
+
 - 2026-12-09 — One T&C, two kinds of client: per-quote Payment Terms (standard 50% / 14 days, approved corporate PO / no deposit / 30 days, or custom; `lib/payment-terms.ts`); acceptance by matching PO recorded in admin with a three-point match check; PO number printed on quotes and invoices; invoice due date follows the quote's terms; T&C frozen per quote on first send / acceptance (`Quote.termsSnapshot`). T&C clauses 2, 3, 4 and 17 rewritten to match (owner-approved, live, pending solicitor). Migration `20261209170000_quote_payment_terms_po` (existing quotes keep the text they were issued with).
 
 - 2026-12-09 — T&C review pack: deal changes from the legal pass pulled back off the live quotes pending approval (live = wording-only, `docs/legal/quotation-terms/terms_source.py`); two-stage bilingual redline, clean Word draft with pending figures and solicitor flags (cl. 11, 12, 16), proposed delivery/acceptance procedure and non-solicitation fee basis, 6.6pt vs 8.5pt print comparison. PDF parser now tolerates `\r\n` in pasted T&C.

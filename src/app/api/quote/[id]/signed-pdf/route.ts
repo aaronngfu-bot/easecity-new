@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
 import { prisma } from '@/lib/db'
+import { recordEvent } from '@/lib/doc-events'
 
 export const dynamic = 'force-dynamic'
 
@@ -50,6 +51,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       where: { id: quote.id },
       data: { signedPdfUrl: blob.url, signedPdfName: file.name.slice(0, 200) },
     })
+    await recordEvent('quote', quote.id, 'signed_pdf', { name: quote.clientName }, `Client uploaded ${file.name.slice(0, 120)}`)
 
     // Notify the team (best-effort).
     if (process.env.RESEND_API_KEY) {

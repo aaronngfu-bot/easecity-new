@@ -14,6 +14,7 @@ import { oneMonthAfter } from '@/lib/dates'
 import { isPaymentTermsKind } from '@/lib/payment-terms'
 import { currentTermsSnapshot } from '@/lib/company-details'
 import { issuerColumns, type IssuerInput } from '@/lib/doc-issuer'
+import { recordEvent, staffActor } from '@/lib/doc-events'
 import type { Language } from '@/i18n/translations'
 
 /**
@@ -90,7 +91,7 @@ export async function createQuote(input: {
   paymentTermsCustom?: string
   sessionId?: string // support-session provenance
 }) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const items = parseItems(input.items)
   if (!input.clientName?.trim()) throw new Error('Client name required')
   if (input.clientEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(input.clientEmail)) {
@@ -115,8 +116,16 @@ export async function createQuote(input: {
       quoteToken: randomBytes(24).toString('base64url'),
     },
   })
+  await recordEvent('quote', quote.id, 'created', staffActor(session), input.sessionId ? 'From a support chat' : null)
   revalidatePath('/admin/quotes')
   return { id: quote.id, number: quote.number }
+}
+
+/** Field names an edit touched, for the activity log. */
+const QUOTE_FIELD_LABELS: Record<string, string> = {
+  clientName: 'client name', clientEmail: 'client email', clientPhone: 'phone', language: 'language',
+  currency: 'currency', items: 'line items', notes: 'notes', validUntil: 'valid until',
+  paymentMode: 'payment method', paymentTermsKind: 'payment terms', paymentTermsCustom: 'payment terms',
 }
 
 export async function updateQuote(id: string, input: {
@@ -132,7 +141,7 @@ export async function updateQuote(id: string, input: {
   paymentTermsKind?: string
   paymentTermsCustom?: string
 }) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const existing = await prisma.quote.findUnique({ where: { id } })
   if (!existing) throw new Error('Quote not found')
   if (['confirmed', 'converted', 'paid', 'cancelled'].includes(existing.status)) {
@@ -151,7 +160,16 @@ export async function updateQuote(id: string, input: {
   if (input.paymentMode !== undefined) data.paymentMode = input.paymentMode === 'stripe' ? 'stripe' : 'none'
   if (input.paymentTermsKind !== undefined) Object.assign(data, paymentTermsColumns(input))
 
+  const changed = Object.keys(data).filter((k) => {
+    const before = (existing as Record<string, unknown>)[k]
+    const after = data[k]
+    return (before instanceof Date ? before.toISOString() : before ?? null) !== (after instanceof Date ? after.toISOString() : after ?? null)
+  })
   await prisma.quote.update({ where: { id }, data })
+  if (changed.length) {
+    const labels = Array.from(new Set(changed.map((k) => QUOTE_FIELD_LABELS[k] ?? k)))
+    await recordEvent('quote', id, 'updated', staffActor(session), `Changed ${labels.join(', ')}`)
+  }
   revalidatePath('/admin/quotes')
   return { ok: true }
 }
@@ -159,10 +177,12 @@ export async function updateQuote(id: string, input: {
 /** Our signatory on the PDF. Editable at any status: countersigning after
  *  the client has signed is the normal order of events. */
 export async function updateQuoteIssuer(id: string, input: IssuerInput) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const existing = await prisma.quote.findUnique({ where: { id } })
   if (!existing) throw new Error('Quote not found')
   await prisma.quote.update({ where: { id }, data: issuerColumns(input, existing) })
+  await recordEvent('quote', id, 'issuer_updated', staffActor(session),
+    [input.name && `Signatory ${input.name}`, input.signatureUrl && 'signature image', input.chop && 'company chop'].filter(Boolean).join(' · ') || null)
   revalidatePath(`/admin/quotes/${id}`)
   return { ok: true }
 }
@@ -185,7 +205,7 @@ export async function deleteQuote(id: string) {
 /** Marks the quote sent and emails the client: PDF attachment (print-and-sign
  * copy with blank signature block) + the magic link for online signing. */
 export async function sendQuote(id: string) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) throw new Error('Quote not found')
   if (!quote.clientEmail) throw new Error('Quote has no client email — copy the link manually')
@@ -247,8 +267,18 @@ export async function sendQuote(id: string) {
   }
 
   await prisma.quote.update({ where: { id }, data: { status: quote.status === 'draft' ? 'sent' : quote.status } })
+  await recordEvent('quote', id, 'sent', staffActor(session),
+    process.env.RESEND_API_KEY ? `Emailed to ${quote.clientEmail}` : `Marked sent — email not configured, link only (${quote.clientEmail})`)
   revalidatePath('/admin/quotes')
   return { ok: true, url }
+}
+
+/** The client's current link, without changing it (copy / open). */
+export async function quoteLink(id: string) {
+  await assertAdmin()
+  const quote = await prisma.quote.findUnique({ where: { id }, select: { quoteToken: true } })
+  if (!quote) throw new Error('Quote not found')
+  return { url: `${siteBase()}/quote/${id}?token=${encodeURIComponent(quote.quoteToken)}` }
 }
 
 /** Records acceptance by purchase order (T&C clause 2): the client's PO
@@ -256,7 +286,7 @@ export async function sendQuote(id: string) {
  *  so no signed quotation is needed. The caller confirms that match; a PO
  *  that differs must be agreed in writing first and is not recorded here. */
 export async function recordQuotePo(id: string, input: { poNumber: string; matches: boolean }) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) throw new Error('Quote not found')
   const poNumber = input.poNumber.trim().slice(0, 80)
@@ -274,28 +304,32 @@ export async function recordQuotePo(id: string, input: { poNumber: string; match
     },
   })
   await prisma.invoice.updateMany({ where: { quoteId: id, poNumber: null }, data: { poNumber } })
+  await recordEvent('quote', id, 'po_recorded', staffActor(session),
+    `PO ${poNumber}${quote.poNumber && quote.poNumber !== poNumber ? ` (was ${quote.poNumber})` : ''} — number, scope, amount and payment terms checked`)
   revalidatePath('/admin/quotes')
   revalidatePath(`/admin/quotes/${id}`)
   return { ok: true }
 }
 
 export async function cancelQuote(id: string) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) throw new Error('Quote not found')
   if (['paid', 'converted'].includes(quote.status)) throw new Error('Quote already paid')
   await prisma.quote.update({ where: { id }, data: { status: 'cancelled' } })
+  await recordEvent('quote', id, 'cancelled', staffActor(session), `Was ${quote.status}`)
   revalidatePath('/admin/quotes')
   return { ok: true }
 }
 
 /** Regenerates the client token (revokes the old link) and returns the new URL. */
 export async function regenerateQuoteLink(id: string) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) throw new Error('Quote not found')
   const quoteToken = randomBytes(24).toString('base64url')
   await prisma.quote.update({ where: { id }, data: { quoteToken } })
+  await recordEvent('quote', id, 'link_reset', staffActor(session), 'Old client link revoked')
   revalidatePath('/admin/quotes')
   return { url: `${siteBase()}/quote/${id}?token=${encodeURIComponent(quoteToken)}` }
 }
@@ -393,6 +427,8 @@ export async function confirmQuote(id: string, token: string, signature?: {
       }),
     },
   })
+  await recordEvent('quote', quote.id, 'confirmed', { name: sig?.signerName || quote.clientName },
+    sig ? `Signed online by ${sig.signerName}${sig.signerTitle ? ` (${sig.signerTitle})` : ''}` : 'Confirmed online without a signature')
 
   // 2. Stripe Checkout for pay-now quotes.
   if (quote.paymentMode === 'stripe') {

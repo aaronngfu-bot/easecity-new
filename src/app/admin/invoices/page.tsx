@@ -7,7 +7,9 @@ import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { formatMoney, lineItemsTotal, readLineItems } from '@/lib/line-items'
-import { InvoiceRowActions } from '@/components/admin/InvoiceRowActions'
+import { InvoiceActions } from '@/components/admin/InvoiceActions'
+import { StatusBadge, invoiceDisplayStatus } from '@/components/admin/DocStatus'
+import { creators } from '@/lib/doc-events'
 
 /**
  * Admin invoices. Flow when a client accepts without signing the quote:
@@ -22,26 +24,20 @@ export default async function AdminInvoicesPage() {
     prisma.receipt.findMany({ where: { invoiceId: { not: null } }, select: { invoiceId: true } }),
   ])
   const hasReceipt = new Set(receipted.map((r) => r.invoiceId))
-  const now = new Date()
-  const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-
-  const statusStyle: Record<string, string> = {
-    draft: 'bg-bg-elevated text-text-muted border-border',
-    sent: 'bg-signal/10 text-signal border-signal/25',
-    overdue: 'bg-status-warning/10 text-status-warning border-status-warning/25',
-    paid: 'bg-status-success/15 text-status-success border-status-success/25',
-    void: 'bg-status-danger/10 text-status-danger border-status-danger/25',
-  }
-  const th = 'px-5 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted'
+  const createdBy = await creators('invoice', invoices.map((i) => i.id))
+  const fmt = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Hong_Kong' })
+  const outstanding = invoices.filter((i) => i.status === 'sent')
+  const overdueCount = outstanding.filter((i) => invoiceDisplayStatus(i.status, i.dueDate) === 'overdue').length
+  const th = 'px-4 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted'
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="label-mono mb-2 text-signal">ADMIN.INVOICES</p>
-          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Invoices</h1>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Invoices 發票</h1>
           <p className="mt-1 text-sm text-text-secondary">
-            {invoices.length} invoices · create one from a quote or order, or start blank
+            {invoices.length} in total · {outstanding.length} awaiting payment{overdueCount ? <> · <span className="text-status-danger">{overdueCount} overdue</span></> : null}
           </p>
         </div>
         <Link
@@ -54,43 +50,41 @@ export default async function AdminInvoicesPage() {
 
       <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[960px]">
+          <table className="w-full min-w-[1080px]">
             <thead>
               <tr className="border-b border-border bg-bg-void/80">
-                <th className={th}>Number</th>
+                <th className={th}>Invoice</th>
                 <th className={th}>Client</th>
-                <th className={th}>Amount</th>
+                <th className={`${th} text-right`}>Amount</th>
                 <th className={th}>Status</th>
                 <th className={th}>Issued</th>
                 <th className={th}>Due</th>
+                <th className={th}>Created by</th>
                 <th className={`${th} text-right`}>Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {invoices.map((inv) => {
-                const overdue = inv.status === 'sent' && inv.dueDate && inv.dueDate < now
-                const shown = overdue ? 'overdue' : inv.status
+                const shown = invoiceDisplayStatus(inv.status, inv.dueDate)
                 return (
                   <tr key={inv.id} className="transition-colors hover:bg-bg-void/60">
-                    <td className="px-5 py-4 font-mono text-xs text-text-primary">
-                      <Link href={`/admin/invoices/${inv.id}`} className="hover:text-signal">{inv.number}</Link>
+                    <td className="px-4 py-4">
+                      <Link href={`/admin/invoices/${inv.id}`} className="font-mono text-xs text-text-primary hover:text-signal">{inv.number}</Link>
+                      {inv.poNumber && <p className="mt-0.5 font-mono text-[11px] text-text-muted">PO {inv.poNumber}</p>}
                     </td>
-                    <td className="px-5 py-4">
+                    <td className="px-4 py-4">
                       <p className="text-sm text-text-primary">{inv.clientName}</p>
                       <p className="text-xs text-text-muted">{inv.clientEmail || '—'}</p>
                     </td>
-                    <td className="px-5 py-4 text-sm text-text-primary">
-                      {formatMoney(lineItemsTotal(readLineItems(inv.items)))} {inv.currency.toUpperCase()}
+                    <td className="whitespace-nowrap px-4 py-4 text-right text-sm tabular-nums text-text-primary">
+                      {inv.currency.toUpperCase()} {formatMoney(lineItemsTotal(readLineItems(inv.items)))}
                     </td>
-                    <td className="px-5 py-4">
-                      <span className={`rounded-sm border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] ${statusStyle[shown] || statusStyle.draft}`}>
-                        {shown}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 text-sm text-text-secondary">{fmt(inv.issuedAt)}</td>
-                    <td className="px-5 py-4 text-sm text-text-secondary">{inv.dueDate ? fmt(inv.dueDate) : '—'}</td>
-                    <td className="px-5 py-4 text-right">
-                      <InvoiceRowActions id={inv.id} status={inv.status} clientEmail={inv.clientEmail} hasReceipt={hasReceipt.has(inv.id)} />
+                    <td className="px-4 py-4"><StatusBadge kind="invoice" status={shown} /></td>
+                    <td className="whitespace-nowrap px-4 py-4 text-sm text-text-secondary">{fmt(inv.issuedAt)}</td>
+                    <td className={`whitespace-nowrap px-4 py-4 text-sm ${shown === 'overdue' ? 'text-status-danger' : 'text-text-secondary'}`}>{inv.dueDate ? fmt(inv.dueDate) : '—'}</td>
+                    <td className="px-4 py-4 text-xs text-text-muted">{createdBy.get(inv.id) ?? '—'}</td>
+                    <td className="px-4 py-4 text-right">
+                      <InvoiceActions id={inv.id} number={inv.number} status={inv.status} clientEmail={inv.clientEmail} hasReceipt={hasReceipt.has(inv.id)} variant="row" />
                     </td>
                   </tr>
                 )

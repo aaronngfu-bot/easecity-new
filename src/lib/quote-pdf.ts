@@ -44,6 +44,7 @@ export function quotePdfFromRecord(
     language: lang,
     paymentMode: quote.paymentMode,
     paymentTerms: paymentTermsText(quote.paymentTermsKind, quote.paymentTermsCustom, lang),
+    acceptedByPo: quote.paymentTermsKind === 'po',
     poNumber: quote.poNumber,
     termsOverride: snapshotText(quote.termsSnapshot, lang),
     withChop: opts.withChop ?? quote.issuerChop,

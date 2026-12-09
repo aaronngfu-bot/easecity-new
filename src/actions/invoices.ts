@@ -11,6 +11,7 @@ import { EMAIL_RE, formatMoney, lineItemsTotal, parseLineItems, readLineItems, t
 import { issuerColumns, type IssuerInput } from '@/lib/doc-issuer'
 import { invoiceEmailHtml } from '@/lib/commerce-emails'
 import { invoiceDueDays } from '@/lib/payment-terms'
+import { recordEvent, staffActor } from '@/lib/doc-events'
 import type { Language } from '@/i18n/translations'
 
 /**
@@ -22,6 +23,7 @@ import type { Language } from '@/i18n/translations'
 async function assertAdmin() {
   const session = await getServerSession(authOptions)
   if (!session?.user || !isAdmin(session.user.role)) throw new Error('Unauthorized')
+  return session
 }
 
 function siteBase(): string {
@@ -67,7 +69,7 @@ function defaultDueDate(paymentTermsKind = 'standard'): Date {
 }
 
 export async function createInvoice(input: InvoiceInput) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const invoice = await prisma.invoice.create({
     data: {
       ...invoiceColumns(input),
@@ -75,6 +77,7 @@ export async function createInvoice(input: InvoiceInput) {
       accessToken: randomBytes(24).toString('base64url'),
     },
   })
+  await recordEvent('invoice', invoice.id, 'created', staffActor(session), null)
   revalidatePath('/admin/invoices')
   return { id: invoice.id, number: invoice.number }
 }
@@ -82,7 +85,8 @@ export async function createInvoice(input: InvoiceInput) {
 /** New invoice pre-filled from a quote or an order (client, items, currency,
  *  signatory). A quote billed this way is marked converted. */
 export async function createInvoiceFrom(source: { quoteId?: string; orderId?: string }) {
-  await assertAdmin()
+  const session = await assertAdmin()
+  const actor = staffActor(session)
   const number = await nextDocumentNumber('INV')
   const base = { number, accessToken: randomBytes(24).toString('base64url'), dueDate: defaultDueDate() }
 
@@ -112,6 +116,8 @@ export async function createInvoiceFrom(source: { quoteId?: string; orderId?: st
     if (['draft', 'sent', 'confirmed'].includes(quote.status)) {
       await prisma.quote.update({ where: { id: quote.id }, data: { status: 'converted' } })
     }
+    await recordEvent('invoice', invoice.id, 'created', actor, `From quotation ${quote.number}`)
+    await recordEvent('quote', quote.id, 'invoiced', actor, `Invoice ${invoice.number}`)
     revalidatePath('/admin/quotes')
     revalidatePath('/admin/invoices')
     return { id: invoice.id, number: invoice.number }
@@ -137,6 +143,8 @@ export async function createInvoiceFrom(source: { quoteId?: string; orderId?: st
         items: JSON.stringify(items.length ? items : [{ description: 'Order', qty: 1, unitPrice: order.amount }]),
       },
     })
+    await recordEvent('invoice', invoice.id, 'created', actor, 'From an order')
+    await recordEvent('order', order.id, 'invoiced', actor, `Invoice ${invoice.number}`)
     revalidatePath('/admin/invoices')
     return { id: invoice.id, number: invoice.number }
   }
@@ -145,28 +153,30 @@ export async function createInvoiceFrom(source: { quoteId?: string; orderId?: st
 }
 
 export async function updateInvoice(id: string, input: InvoiceInput) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const existing = await prisma.invoice.findUnique({ where: { id } })
   if (!existing) throw new Error('Invoice not found')
   if (existing.status === 'paid') throw new Error('Invoice is paid — issue a new one instead')
   await prisma.invoice.update({ where: { id }, data: invoiceColumns(input) })
+  await recordEvent('invoice', id, 'updated', staffActor(session), 'Invoice details saved')
   revalidatePath('/admin/invoices')
   revalidatePath(`/admin/invoices/${id}`)
   return { ok: true }
 }
 
 export async function updateInvoiceIssuer(id: string, input: IssuerInput) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const existing = await prisma.invoice.findUnique({ where: { id } })
   if (!existing) throw new Error('Invoice not found')
   await prisma.invoice.update({ where: { id }, data: issuerColumns(input, existing) })
+  await recordEvent('invoice', id, 'issuer_updated', staffActor(session), input.name ? `Signatory ${input.name}` : null)
   revalidatePath(`/admin/invoices/${id}`)
   return { ok: true }
 }
 
 /** Emails the invoice PDF (attached) plus a download link; marks it sent. */
 export async function sendInvoice(id: string) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const invoice = await prisma.invoice.findUnique({ where: { id } })
   if (!invoice) throw new Error('Invoice not found')
   if (!invoice.clientEmail) throw new Error('Invoice has no client email — copy the link instead')
@@ -204,8 +214,24 @@ export async function sendInvoice(id: string) {
   }
 
   if (invoice.status === 'draft') await prisma.invoice.update({ where: { id }, data: { status: 'sent' } })
+  await recordEvent('invoice', id, 'sent', staffActor(session),
+    process.env.RESEND_API_KEY ? `Emailed to ${invoice.clientEmail}` : `Marked sent — email not configured (${invoice.clientEmail})`)
   revalidatePath('/admin/invoices')
   return { ok: true, url }
+}
+
+/** Voids an unpaid invoice — it stays on record (numbering has no gaps to
+ *  explain) but is no longer payable. Prefer this to deleting a sent invoice. */
+export async function voidInvoice(id: string) {
+  const session = await assertAdmin()
+  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { status: true } })
+  if (!invoice) throw new Error('Invoice not found')
+  if (invoice.status === 'paid') throw new Error('A paid invoice cannot be voided — delete its receipt first')
+  await prisma.invoice.update({ where: { id }, data: { status: 'void' } })
+  await recordEvent('invoice', id, 'voided', staffActor(session), `Was ${invoice.status}`)
+  revalidatePath('/admin/invoices')
+  revalidatePath(`/admin/invoices/${id}`)
+  return { ok: true }
 }
 
 /** Client link to the invoice PDF (for WhatsApp etc.). */

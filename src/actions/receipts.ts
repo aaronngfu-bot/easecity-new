@@ -7,6 +7,7 @@ import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { nextDocumentNumber } from '@/lib/doc-numbers'
+import { recordEvent, staffActor } from '@/lib/doc-events'
 import { receiptEmailHtml } from '@/lib/commerce-emails'
 import { EMAIL_RE, lineItemsTotal, parseLineItems, readLineItems, type LineItem } from '@/lib/line-items'
 import type { Language } from '@/i18n/translations'
@@ -28,6 +29,7 @@ function siteBase(): string {
 async function assertAdmin() {
   const session = await getServerSession(authOptions)
   if (!session?.user || !isAdmin(session.user.role)) throw new Error('Unauthorized')
+  return session
 }
 
 export type ReceiptMethod = 'bank' | 'fps' | 'alipayhk' | 'wechatpay' | 'cash' | 'cheque' | 'stripe'
@@ -42,7 +44,8 @@ export async function issueManualReceipt(input: {
   language?: Language
   paymentMethod?: ReceiptMethod
 }) {
-  await assertAdmin()
+  const session = await assertAdmin()
+  const actor = staffActor(session)
 
   let clientName = ''
   let clientEmail: string | null = null
@@ -114,6 +117,12 @@ export async function issueManualReceipt(input: {
     await prisma.order.update({ where: { id: orderId }, data: { status: 'paid' } }).catch(() => {})
   }
 
+  const paid = `Paid — receipt ${receipt.number} (${input.paymentMethod || 'bank'})`
+  await recordEvent('receipt', receipt.id, 'created', actor, input.invoiceId ? 'From an invoice' : quoteId ? 'From a quotation' : 'From an order')
+  if (input.invoiceId) await recordEvent('invoice', input.invoiceId, 'paid', actor, paid)
+  if (quoteId) await recordEvent('quote', quoteId, 'paid', actor, paid)
+  if (orderId) await recordEvent('order', orderId, 'paid', actor, paid)
+
   revalidatePath('/admin/receipts')
   revalidatePath('/admin/invoices')
   revalidatePath('/admin/quotes')
@@ -129,7 +138,7 @@ export async function createReceipt(input: {
   paymentMethod?: ReceiptMethod
   issuedAt?: string // ISO date
 }) {
-  await assertAdmin()
+  const session = await assertAdmin()
   if (!input.clientName?.trim()) throw new Error('Client name required')
   const clientEmail = input.clientEmail?.trim() || null
   if (clientEmail && !EMAIL_RE.test(clientEmail)) throw new Error('Invalid client email')
@@ -149,6 +158,7 @@ export async function createReceipt(input: {
       ...(input.issuedAt && { issuedAt: new Date(input.issuedAt) }),
     },
   })
+  await recordEvent('receipt', receipt.id, 'created', staffActor(session), 'Standalone receipt')
   revalidatePath('/admin/receipts')
   return { id: receipt.id, number: receipt.number }
 }
