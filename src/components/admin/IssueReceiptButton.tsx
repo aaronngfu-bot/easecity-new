@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useTransition } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { Receipt } from 'lucide-react'
 import { issueManualReceipt } from '@/actions/receipts'
@@ -41,26 +42,32 @@ export function IssueReceiptButton({ orderId, quoteId, invoiceId, variant = 'row
       setTimeout(() => setMessage(null), 5000)
     })
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={
-          variant === 'bar'
-            ? 'inline-flex items-center gap-1.5 rounded-lg border border-status-success/40 bg-status-success/10 px-3 py-2 text-sm font-medium text-status-success transition-[background-color,transform] duration-150 hover:bg-status-success/20 active:scale-[0.97]'
-            : 'inline-flex items-center gap-1 text-xs text-status-success transition-colors hover:text-status-success/80'
-        }
-      >
-        <Receipt size={variant === 'bar' ? 15 : 14} aria-hidden />
-        {message || (variant === 'bar' ? t.receipt.issueReceipt : ti.button)}
-      </button>
-    )
-  }
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open])
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="issue-receipt-title">
-      <div className="w-full max-w-sm rounded-xl border border-border bg-bg-surface p-5 text-left">
+  const button = (
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      className={
+        variant === 'bar'
+          ? 'inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-status-success/40 bg-status-success/10 px-3 py-2 text-sm font-medium text-status-success transition-[background-color,transform] duration-150 hover:bg-status-success/20 active:scale-[0.97]'
+          : 'inline-flex items-center gap-1 whitespace-nowrap text-xs text-status-success transition-colors hover:text-status-success/80'
+      }
+    >
+      <Receipt size={variant === 'bar' ? 15 : 14} aria-hidden />
+      {message || (variant === 'bar' ? t.receipt.issueReceipt : ti.button)}
+    </button>
+  )
+  if (!open) return button
+
+  return <>{button}{createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center whitespace-normal bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="issue-receipt-title" onClick={() => setOpen(false)}>
+      <div className="w-full max-w-sm rounded-xl border border-border bg-bg-surface p-5 text-left" onClick={(e) => e.stopPropagation()}>
         <p id="issue-receipt-title" className="mb-4 font-display text-lg font-semibold text-text-primary">{ti.title}</p>
         <label htmlFor="issue-receipt-method" className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">
           {ti.method}
@@ -91,6 +98,7 @@ export function IssueReceiptButton({ orderId, quoteId, invoiceId, variant = 'row
           </button>
         </div>
       </div>
-    </div>
-  )
+    </div>,
+    document.body,
+  )}</>
 }

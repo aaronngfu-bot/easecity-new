@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition } from 'react'
+import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import { ChevronDown } from 'lucide-react'
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog'
@@ -44,15 +45,34 @@ export function DocActionBar({
   const [confirming, setConfirming] = useState<DocAction | null>(null)
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; right: number } | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!menuOpen) return
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+      const target = e.target as Node
+      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return
+      setMenuOpen(false)
+    }
+    const close = () => setMenuOpen(false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false)
+        triggerRef.current?.focus()
+      }
     }
     document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('scroll', close, true)
+    window.addEventListener('resize', close)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('resize', close)
+    }
   }, [menuOpen])
 
   const execute = (a: DocAction) =>
@@ -119,29 +139,49 @@ export function DocActionBar({
   }
 
   const inline = actions.filter((a) => a.inRow)
-  const menu = actions.filter((a) => !a.inRow && !a.href)
+  const menu = actions.filter((a) => !a.inRow)
+  const toggleMenu = () => {
+    if (menuOpen) return setMenuOpen(false)
+    const r = triggerRef.current?.getBoundingClientRect()
+    if (!r) return
+    const height = menu.length * 38 + 10
+    const right = Math.max(8, window.innerWidth - r.right)
+    setMenuPos(r.bottom + 4 + height > window.innerHeight && r.top > height ? { bottom: window.innerHeight - r.top + 4, right } : { top: r.bottom + 4, right })
+    setMenuOpen(true)
+  }
   return (
-    <div className="flex items-center justify-end gap-3">
+    <div className="flex flex-nowrap items-center justify-end gap-3 whitespace-nowrap">
       {toastEl && <span className="max-w-[200px] truncate">{toastEl}</span>}
       {openHref && <Link href={openHref} className="text-xs font-medium text-signal hover:text-signal-light">{t.common.open}</Link>}
       {inline.map((a) => render({ ...a, icon: undefined }, rowBtn))}
       {extra}
       {menu.length > 0 && (
-        <div className="relative" ref={menuRef}>
-          <button type="button" onClick={() => setMenuOpen((o) => !o)} className={rowBtn} aria-haspopup="menu" aria-expanded={menuOpen}>
-            {t.common.more} <ChevronDown size={12} />
-          </button>
-          {menuOpen && (
-            <div role="menu" className="absolute right-0 z-20 mt-1 w-52 overflow-hidden rounded-lg border border-border bg-bg-surface py-1 shadow-lg">
-              {menu.map((a) => (
-                <button key={a.key} type="button" role="menuitem" disabled={busy || a.disabled} className={menuItem(a)} onClick={() => trigger(a)}>
+        <button ref={triggerRef} type="button" onClick={toggleMenu} className={rowBtn} aria-haspopup="menu" aria-expanded={menuOpen}>
+          {t.common.more} <ChevronDown size={12} className={`transition-transform duration-150 ${menuOpen ? 'rotate-180' : ''}`} />
+        </button>
+      )}
+      {menuOpen && menuPos &&
+        createPortal(
+          <div
+            ref={menuRef}
+            role="menu"
+            style={{ position: 'fixed', ...menuPos }}
+            className="z-50 w-56 overflow-hidden rounded-lg border border-border bg-bg-surface py-1 text-left shadow-xl shadow-black/40"
+          >
+            {menu.map((a) =>
+              a.href ? (
+                <a key={a.key} href={a.href} target="_blank" rel="noopener noreferrer" role="menuitem" className={menuItem(a)} onClick={() => setMenuOpen(false)}>
+                  {a.icon}{a.label}
+                </a>
+              ) : (
+                <button key={a.key} type="button" role="menuitem" disabled={busy || a.disabled} title={a.title} className={menuItem(a)} onClick={() => { setMenuOpen(false); trigger(a) }}>
                   {a.icon}{a.label}
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+              ),
+            )}
+          </div>,
+          document.body,
+        )}
       {dialog}
     </div>
   )

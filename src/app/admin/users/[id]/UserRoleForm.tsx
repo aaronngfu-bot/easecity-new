@@ -3,31 +3,39 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
+import { useAdminT } from '@/components/admin/useAdminT'
+
+const ROLES = ['MEMBER', 'ADMIN', 'SUPER_ADMIN'] as const
+const STATUSES = ['ACTIVE', 'SUSPENDED'] as const
 
 export function UserRoleForm({
   userId,
   currentRole,
   currentStatus,
   actorRole,
+  isSelf,
 }: {
   userId: string
   currentRole: string
   currentStatus: string
   actorRole: string
+  isSelf: boolean
 }) {
   const router = useRouter()
+  const { t } = useAdminT()
+  const tu = t.users
   const [role, setRole] = useState(currentRole)
   const [status, setStatus] = useState(currentStatus)
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const actorIsSuper = actorRole === 'SUPER_ADMIN'
   const targetIsSuper = currentRole === 'SUPER_ADMIN'
-  const canEditRoles = actorIsSuper || !targetIsSuper
+  const canEdit = !isSelf && (actorIsSuper || !targetIsSuper)
 
   const handleSave = async () => {
     setSaving(true)
-    setMessage('')
+    setMessage(null)
     try {
       const res = await fetch(`/api/admin/users/${userId}`, {
         method: 'PATCH',
@@ -36,13 +44,13 @@ export function UserRoleForm({
       })
       const data = await res.json()
       if (data.success) {
-        setMessage('Updated successfully')
+        setMessage({ ok: true, text: tu.saved })
         router.refresh()
       } else {
-        setMessage(data.error?.message || 'Update failed')
+        setMessage({ ok: false, text: data.error?.message || tu.saveFailed })
       }
     } catch {
-      setMessage('An error occurred')
+      setMessage({ ok: false, text: tu.saveFailed })
     } finally {
       setSaving(false)
     }
@@ -56,75 +64,61 @@ export function UserRoleForm({
 
   return (
     <div className="space-y-4 rounded-lg border border-border bg-bg-surface p-6">
-      <div>
-        <p className="label-mono mb-2 text-signal">ADMIN.USER</p>
-        <h2 className="font-display text-lg font-semibold tracking-[-0.03em] text-text-primary">Manage User</h2>
-      </div>
+      <h2 className="font-display text-sm font-semibold text-text-primary">{tu.manage}</h2>
 
-      {!canEditRoles ? (
+      {!canEdit ? (
         <>
-          <p className="rounded-md border border-border bg-bg-void px-3 py-2 text-xs text-text-muted">
-            Only a super administrator can change roles or status for this account.
+          <p className="rounded-md border border-border bg-bg-void px-3 py-2 text-xs leading-relaxed text-text-muted">
+            {isSelf ? tu.selfNote : tu.superOnly}
           </p>
           <div>
-            <p className="mb-1 text-xs text-text-muted">Role</p>
-            <p className="text-sm text-text-primary font-mono">{currentRole}</p>
+            <p className="mb-1 text-xs text-text-muted">{tu.role}</p>
+            <p className="text-sm text-text-primary">{tu.roles[currentRole] ?? currentRole}</p>
           </div>
           <div>
-            <p className="mb-1 text-xs text-text-muted">Status</p>
-            <p className="text-sm text-text-primary font-mono">{currentStatus}</p>
+            <p className="mb-1 text-xs text-text-muted">{tu.status}</p>
+            <p className="text-sm text-text-primary">{tu.statuses[currentStatus] ?? currentStatus}</p>
           </div>
         </>
       ) : (
         <>
           <div>
-            <label className="mb-1 block text-xs text-text-muted">Role</label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className={selectClass}
-            >
-              <option value="MEMBER">MEMBER</option>
-              <option value="ADMIN">ADMIN</option>
-              {actorIsSuper && <option value="SUPER_ADMIN">SUPER_ADMIN</option>}
+            <label htmlFor="user-role" className="mb-1 block text-xs text-text-muted">{tu.role}</label>
+            <select id="user-role" value={role} onChange={(e) => setRole(e.target.value)} className={selectClass}>
+              {ROLES.filter((r) => r !== 'SUPER_ADMIN' || actorIsSuper).map((r) => (
+                <option key={r} value={r}>{tu.roles[r]}</option>
+              ))}
             </select>
+            <p className="mt-1 text-[11px] text-text-muted">{tu.roleHints[role]}</p>
           </div>
 
           <div>
-            <label className="mb-1 block text-xs text-text-muted">Status</label>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value)}
-              className={selectClass}
-            >
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="SUSPENDED">SUSPENDED</option>
+            <label htmlFor="user-status" className="mb-1 block text-xs text-text-muted">{tu.status}</label>
+            <select id="user-status" value={status} onChange={(e) => setStatus(e.target.value)} className={selectClass}>
+              {STATUSES.map((s) => (
+                <option key={s} value={s}>{tu.statuses[s]}</option>
+              ))}
             </select>
+            <p className="mt-1 text-[11px] text-text-muted">{tu.statusHints[status]}</p>
           </div>
+
+          {message && (
+            <p role="status" className={`text-xs ${message.ok ? 'text-status-success' : 'text-status-danger'}`}>{message.text}</p>
+          )}
+
+          <button
+            onClick={handleSave}
+            disabled={saving || (role === currentRole && status === currentStatus)}
+            className={cn(
+              'w-full rounded-md px-4 py-2.5 text-sm font-semibold transition-[background-color,transform] duration-150 ease-out active:scale-[0.97]',
+              'bg-signal text-[#03100f] hover:bg-signal-light',
+              'disabled:cursor-not-allowed disabled:opacity-40'
+            )}
+          >
+            {saving ? t.common.saving : t.common.saveChanges}
+          </button>
         </>
       )}
-
-      {message && (
-        <p className={`text-xs ${message.includes('success') ? 'text-status-success' : 'text-status-danger'}`}>
-          {message}
-        </p>
-      )}
-
-      <button
-        onClick={handleSave}
-        disabled={
-          saving ||
-          !canEditRoles ||
-          (role === currentRole && status === currentStatus)
-        }
-        className={cn(
-          'w-full rounded-md px-4 py-2.5 text-sm font-semibold transition-[background-color,transform] duration-150 ease-out active:scale-[0.97]',
-          'bg-signal text-[#03100f] hover:bg-signal-light',
-          'disabled:opacity-40 disabled:cursor-not-allowed'
-        )}
-      >
-        {saving ? 'Saving...' : 'Save Changes'}
-      </button>
     </div>
   )
 }

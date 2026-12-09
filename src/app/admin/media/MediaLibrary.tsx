@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2, RefreshCw, Upload, RotateCcw } from 'lucide-react'
+import { useAdminT } from '@/components/admin/useAdminT'
+import type { AdminStrings } from '@/lib/admin-i18n'
 
 type Slot = {
   id: string
@@ -22,7 +24,6 @@ type State = {
 
 type Lang = 'en' | 'zh'
 
-const LANG_LABEL: Record<Lang, string> = { en: 'English', zh: '繁體中文' }
 /** Column order on the card: the site's default language first. */
 const LANGS: readonly Lang[] = ['en', 'zh']
 
@@ -39,6 +40,8 @@ async function toBase64(file: File): Promise<string> {
 }
 
 export function MediaLibrary() {
+  const { t } = useAdminT()
+  const tm = t.media
   const [state, setState] = useState<State | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -49,12 +52,12 @@ export function MediaLibrary() {
     try {
       const res = await fetch('/api/admin/site-images')
       const d = await res.json()
-      if (!res.ok || !d.success) throw new Error(d.error?.message || 'Could not load image slots')
+      if (!res.ok || !d.success) throw new Error(d.error?.message || tm.loadFailed)
       setState(d.data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load image slots')
+      setError(e instanceof Error ? e.message : tm.loadFailed)
     }
-  }, [])
+  }, [tm.loadFailed])
 
   useEffect(() => {
     load()
@@ -79,11 +82,11 @@ export function MediaLibrary() {
         }),
       })
       const upBody = await up.json()
-      if (!up.ok || !upBody.success) throw new Error(upBody.error?.message || 'Upload failed')
+      if (!up.ok || !upBody.success) throw new Error(upBody.error?.message || tm.uploadFailed)
 
       await commit(slot.id, lang, upBody.data.url)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Upload failed')
+      setError(e instanceof Error ? e.message : tm.uploadFailed)
     } finally {
       setBusy(null)
     }
@@ -96,7 +99,7 @@ export function MediaLibrary() {
       body: JSON.stringify({ id, lang, url }),
     })
     const body = await res.json()
-    if (!res.ok || !body.success) throw new Error(body.error?.message || 'Could not save')
+    if (!res.ok || !body.success) throw new Error(body.error?.message || tm.saveFailed)
     setState(body.data)
     setSaved(`${id}:${lang}`)
   }
@@ -108,7 +111,7 @@ export function MediaLibrary() {
     try {
       await commit(slot.id, lang, null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save')
+      setError(e instanceof Error ? e.message : tm.saveFailed)
     } finally {
       setBusy(null)
     }
@@ -124,14 +127,15 @@ export function MediaLibrary() {
 
       {!state ? (
         <p className="flex items-center gap-2 text-sm text-text-muted">
-          <Loader2 size={15} className="animate-spin" /> Loading
+          <Loader2 size={15} className="animate-spin" /> {tm.loading}
         </p>
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
           {state.slots.map((slot) => (
             <SlotCard
               key={slot.id}
-              slot={slot}
+              slot={tm.slots[slot.id] ? { ...slot, ...tm.slots[slot.id] } : slot}
+              tm={tm}
               defaults={state.defaults}
               overrides={state.overrides}
               busy={busy}
@@ -147,7 +151,7 @@ export function MediaLibrary() {
         onClick={load}
         className="inline-flex items-center gap-2 text-sm text-text-muted transition-colors hover:text-signal"
       >
-        <RefreshCw size={14} /> Reload
+        <RefreshCw size={14} /> {tm.reload}
       </button>
     </div>
   )
@@ -155,6 +159,7 @@ export function MediaLibrary() {
 
 function SlotCard({
   slot,
+  tm,
   defaults,
   overrides,
   busy,
@@ -163,6 +168,7 @@ function SlotCard({
   onRestore,
 }: {
   slot: Slot
+  tm: AdminStrings['media']
   defaults: Record<string, string | null>
   overrides: Overrides
   busy: string | null
@@ -185,7 +191,7 @@ function SlotCard({
         <p className="font-display text-sm font-semibold text-text-primary">{slot.label}</p>
         {LANGS.some((l) => ownOverride(l)) && (
           <span className="rounded-sm border border-signal/30 bg-signal/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-signal">
-            replaced
+            {tm.replaced}
           </span>
         )}
       </div>
@@ -209,11 +215,11 @@ function SlotCard({
             <div key={lang} className="rounded-md border border-border bg-bg-void/40 p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-                  {LANG_LABEL[lang]}
+                  {tm.langs[lang]}
                 </span>
                 {isSaved && !isBusy && (
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-status-success">
-                    saved
+                    {tm.saved}
                   </span>
                 )}
               </div>
@@ -230,18 +236,18 @@ function SlotCard({
                   />
                 ) : (
                   <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded border border-dashed border-border bg-bg-surface px-2 text-center font-mono text-[9px] uppercase tracking-[0.12em] text-text-muted">
-                    none
+                    {tm.none}
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
                   {!own && otherOwn && current && (
                     <p className="text-[10px] leading-snug text-text-muted">
-                      Falling back to the {LANG_LABEL[lang === 'en' ? 'zh' : 'en']} image
+                      {tm.fallback(tm.langs[lang === 'en' ? 'zh' : 'en'])}
                     </p>
                   )}
                   {!current && (
                     <p className="text-[10px] leading-snug text-text-muted">
-                      The page composes this frame from type.
+                      {tm.typeFrame}
                     </p>
                   )}
                 </div>
@@ -268,7 +274,7 @@ function SlotCard({
                   className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border bg-bg-elevated px-2.5 text-xs text-text-primary transition-colors hover:border-signal disabled:opacity-60"
                 >
                   {isBusy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                  {isBusy ? 'Uploading' : own ? 'Replace' : 'Upload'}
+                  {isBusy ? tm.uploading : own ? tm.replace : tm.upload}
                 </button>
                 {own && (
                   <button
@@ -278,7 +284,7 @@ function SlotCard({
                     className="inline-flex min-h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-xs text-text-muted transition-colors hover:text-text-primary disabled:opacity-60"
                   >
                     <RotateCcw size={13} />
-                    Remove
+                    {tm.remove}
                   </button>
                 )}
               </div>

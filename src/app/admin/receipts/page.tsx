@@ -12,6 +12,7 @@ import { receiptMethod } from '@/lib/receipt-meta'
 import { getAdminT } from '@/lib/admin-lang'
 import { adminDate } from '@/lib/admin-i18n'
 import { StatusBadge } from '@/components/admin/DocStatus'
+import { StatusFilter, pickStatus, countBy } from '@/components/admin/StatusFilter'
 import { ReceiptActions } from '@/components/admin/ReceiptActions'
 
 /**
@@ -21,14 +22,17 @@ import { ReceiptActions } from '@/components/admin/ReceiptActions'
  */
 const th = 'px-4 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted'
 
-export default async function AdminReceiptsPage() {
+export default async function AdminReceiptsPage({ searchParams }: { searchParams: { status?: string } }) {
   const session = await getServerSession(authOptions)
   if (!session?.user || !isAdmin(session.user.role)) redirect('/dashboard')
   const { lang, t } = getAdminT()
 
-  const receipts = await prisma.receipt.findMany({ orderBy: { issuedAt: 'desc' } })
+  const all = await prisma.receipt.findMany({ orderBy: { issuedAt: 'desc' } })
+  const counts = countBy(all.map((r) => r.status))
+  const filter = pickStatus('receipt', searchParams.status)
+  const receipts = filter ? all.filter((r) => r.status === filter) : all
   const createdBy = await creators('receipt', receipts.map((r) => r.id))
-  const valid = receipts.filter((r) => r.status !== 'void')
+  const valid = all.filter((r) => r.status !== 'void')
   const [invoices, quotes] = await Promise.all([
     prisma.invoice.findMany({ where: { id: { in: receipts.flatMap((r) => (r.invoiceId ? [r.invoiceId] : [])) } }, select: { id: true, number: true } }),
     prisma.quote.findMany({ where: { id: { in: receipts.flatMap((r) => (r.quoteId ? [r.quoteId] : [])) } }, select: { id: true, number: true } }),
@@ -52,6 +56,8 @@ export default async function AdminReceiptsPage() {
         </Link>
       </div>
 
+      <StatusFilter kind="receipt" lang={lang} counts={counts} active={filter} basePath="/admin/receipts" />
+
       <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1000px]">
@@ -70,9 +76,10 @@ export default async function AdminReceiptsPage() {
               {receipts.map((r) => {
                 const ref = (r.invoiceId && invoiceNo.get(r.invoiceId)) || (r.quoteId && quoteNo.get(r.quoteId)) || null
                 const isVoid = r.status === 'void'
+                const by = createdBy.get(r.id) ?? (r.source === 'stripe' ? t.receipt.sourceStripe : null)
                 return (
                   <tr key={r.id} className={`transition-colors hover:bg-bg-void/60 ${isVoid ? 'opacity-60' : ''}`}>
-                    <td className="px-4 py-4">
+                    <td className="whitespace-nowrap px-4 py-4">
                       <Link href={`/admin/receipts/${r.id}`} className={`font-mono text-xs text-text-primary hover:text-signal ${isVoid ? 'line-through' : ''}`}>{r.number}</Link>
                       {ref && <p className="mt-0.5 font-mono text-[11px] text-text-muted">{ref}</p>}
                     </td>
@@ -87,7 +94,7 @@ export default async function AdminReceiptsPage() {
                     <td className="px-4 py-4"><StatusBadge kind="receipt" status={r.status} lang={lang} /></td>
                     <td className="whitespace-nowrap px-4 py-4">
                       <p className="text-sm text-text-secondary">{adminDate(r.issuedAt, lang)}</p>
-                      <p className="text-xs text-text-muted">{createdBy.get(r.id) ?? (r.source === 'stripe' ? t.receipt.sourceStripe : '—')}</p>
+                      {by && <p className="text-xs text-text-muted">{by}</p>}
                     </td>
                     <td className="px-4 py-4 text-right">
                       <ReceiptActions id={r.id} number={r.number} status={r.status} clientEmail={r.clientEmail} variant="row" />
@@ -98,7 +105,7 @@ export default async function AdminReceiptsPage() {
             </tbody>
           </table>
         </div>
-        {receipts.length === 0 && <div className="p-8 text-center text-sm text-text-muted">{t.receipt.empty}</div>}
+        {receipts.length === 0 && <div className="p-8 text-center text-sm text-text-muted">{filter ? t.statusGuide.noMatch : t.receipt.empty}</div>}
       </div>
     </div>
   )

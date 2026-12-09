@@ -6,6 +6,12 @@ import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
+import { getAdminT } from '@/lib/admin-lang'
+import { adminDate } from '@/lib/admin-i18n'
+import { formatMoney } from '@/lib/line-items'
+import { orderRef } from '@/lib/order-client'
+import { StatusBadge } from '@/components/admin/DocStatus'
+import { RoleBadge, UserStatusBadge } from '../badges'
 import { UserRoleForm } from './UserRoleForm'
 
 export default async function AdminUserDetailPage({
@@ -17,7 +23,8 @@ export default async function AdminUserDetailPage({
   if (!session?.user || !isAdmin(session.user.role)) {
     redirect('/dashboard')
   }
-  const actorRole = session.user.role
+  const { lang, t } = getAdminT()
+  const tu = t.users
 
   const user = await prisma.user.findUnique({
     where: { id: params.id },
@@ -29,74 +36,65 @@ export default async function AdminUserDetailPage({
 
   if (!user) notFound()
 
+  const field = (label: string, value: React.ReactNode) => (
+    <div>
+      <p className="mb-1 text-xs text-text-muted">{label}</p>
+      <div className="text-sm text-text-primary">{value}</div>
+    </div>
+  )
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <Link
-          href="/admin/users"
-          className="signal-secondary"
-        >
-          ← Users
-        </Link>
+      <Link href="/admin/users" className="inline-flex items-center gap-1 text-xs text-text-muted transition-colors hover:text-signal">
+        {tu.back}
+      </Link>
+
+      <div>
+        <p className="label-mono mb-2 text-signal">ADMIN.USER</p>
+        <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{user.name || user.email}</h1>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <RoleBadge role={user.role} t={tu} />
+          <UserStatusBadge status={user.status} t={tu} />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-6">
+        <div className="space-y-6 lg:col-span-2">
           <div className="rounded-lg border border-border bg-bg-surface p-6">
-            <p className="label-mono mb-2 text-signal">USER.PROFILE</p>
-            <h2 className="mb-4 font-display text-lg font-semibold tracking-[-0.03em] text-text-primary">Profile</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-xs text-text-muted mb-1">Name</p>
-                <p className="text-sm text-text-primary">{user.name || '—'}</p>
-              </div>
-              <div>
-                <p className="text-xs text-text-muted mb-1">Email</p>
-                <p className="text-sm text-text-primary">{user.email}</p>
-              </div>
-              <div>
-                <p className="text-xs text-text-muted mb-1">Joined</p>
-                <p className="text-sm text-text-primary">
-                  {new Date(user.createdAt).toLocaleDateString('en-US', {
-                    year: 'numeric', month: 'long', day: 'numeric',
-                  })}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-text-muted mb-1">Auth Method</p>
-                <p className="text-sm text-text-primary">
-                  {user.hashedPassword ? 'Credentials' : 'OAuth'}
-                </p>
-              </div>
+            <h2 className="mb-4 font-display text-sm font-semibold text-text-primary">{tu.profile}</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {field(tu.name, user.name || '—')}
+              {field(t.common.email, <a href={`mailto:${user.email}`} className="hover:text-signal">{user.email}</a>)}
+              {field(tu.joined, adminDate(user.createdAt, lang))}
+              {field(tu.signIn, user.hashedPassword ? tu.password : tu.oauth)}
             </div>
           </div>
 
           <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
-            <div className="px-5 py-4 border-b border-border">
-              <h2 className="font-display text-sm font-semibold text-text-primary">Recent Orders</h2>
+            <div className="border-b border-border px-5 py-4">
+              <h2 className="font-display text-sm font-semibold text-text-primary">{tu.recentOrders}</h2>
             </div>
             {user.orders.length === 0 ? (
-              <div className="p-6 text-center text-text-muted text-sm">No orders</div>
+              <div className="p-6 text-center text-sm text-text-muted">{tu.noOrders}</div>
             ) : (
               <div className="divide-y divide-border">
                 {user.orders.map((order) => (
-                  <div key={order.id} className="flex items-center justify-between px-5 py-3 transition-colors hover:bg-bg-void/60">
+                  <Link
+                    key={order.id}
+                    href={`/admin/orders/${order.id}`}
+                    className="flex items-center justify-between gap-4 px-5 py-3 transition-colors hover:bg-bg-void/60"
+                  >
                     <div>
-                      <p className="text-sm font-mono text-text-primary">{order.id.slice(0, 12)}...</p>
-                      <p className="text-xs text-text-muted">{new Date(order.createdAt).toLocaleDateString()}</p>
+                      <p className="font-mono text-xs text-text-primary">{orderRef(order.id)}</p>
+                      <p className="text-xs text-text-muted">{adminDate(order.createdAt, lang)}</p>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className="text-sm text-text-secondary">
-                        {(order.amount / 100).toFixed(2)} {order.currency.toUpperCase()}
+                      <span className="whitespace-nowrap text-sm tabular-nums text-text-secondary">
+                        {order.currency.toUpperCase()} {formatMoney(order.amount)}
                       </span>
-                      <span className={`rounded-sm border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] ${
-                        order.status === 'paid' ? 'bg-status-success/15 text-status-success border-status-success/25' :
-                        'bg-bg-elevated/50 text-text-muted border-border'
-                      }`}>
-                        {order.status}
-                      </span>
+                      <StatusBadge kind="order" status={order.status} lang={lang} />
                     </div>
-                  </div>
+                  </Link>
                 ))}
               </div>
             )}
@@ -104,30 +102,26 @@ export default async function AdminUserDetailPage({
         </div>
 
         <div className="space-y-6">
-          <div className="space-y-4 rounded-lg border border-border bg-bg-surface p-6">
-            <p className="label-mono text-signal">USER.STATS</p>
-            <h2 className="font-display text-sm font-semibold text-text-primary">Stats</h2>
-            <div className="space-y-3">
-              <div className="flex justify-between">
-                <span className="text-xs text-text-muted">Orders</span>
-                <span className="text-sm font-medium text-text-primary">{user._count.orders}</span>
+          <div className="space-y-3 rounded-lg border border-border bg-bg-surface p-6">
+            <h2 className="font-display text-sm font-semibold text-text-primary">{tu.activity}</h2>
+            {[
+              [tu.orders, user._count.orders],
+              [tu.conversations, user._count.conversations],
+              [tu.auditEvents, user._count.auditLogs],
+            ].map(([label, n]) => (
+              <div key={label} className="flex justify-between">
+                <span className="text-xs text-text-muted">{label}</span>
+                <span className="text-sm font-medium tabular-nums text-text-primary">{n}</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-xs text-text-muted">Conversations</span>
-                <span className="text-sm font-medium text-text-primary">{user._count.conversations}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-xs text-text-muted">Audit Events</span>
-                <span className="text-sm font-medium text-text-primary">{user._count.auditLogs}</span>
-              </div>
-            </div>
+            ))}
           </div>
 
           <UserRoleForm
             userId={user.id}
             currentRole={user.role}
             currentStatus={user.status}
-            actorRole={actorRole}
+            actorRole={session.user.role}
+            isSelf={user.id === session.user.id}
           />
         </div>
       </div>

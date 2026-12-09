@@ -9,6 +9,7 @@ import { prisma } from '@/lib/db'
 import { formatMoney, lineItemsTotal, readLineItems } from '@/lib/line-items'
 import { InvoiceActions } from '@/components/admin/InvoiceActions'
 import { StatusBadge, invoiceDisplayStatus } from '@/components/admin/DocStatus'
+import { StatusFilter, pickStatus, countBy } from '@/components/admin/StatusFilter'
 import { creators } from '@/lib/doc-events'
 import { getAdminT } from '@/lib/admin-lang'
 import { adminDate } from '@/lib/admin-i18n'
@@ -17,20 +18,23 @@ import { adminDate } from '@/lib/admin-i18n'
  * Admin invoices. Flow when a client accepts without signing the quote:
  * quote → Invoice (here) → payment → receipt issued from the invoice row.
  */
-export default async function AdminInvoicesPage() {
+export default async function AdminInvoicesPage({ searchParams }: { searchParams: { status?: string } }) {
   const session = await getServerSession(authOptions)
   if (!session?.user || !isAdmin(session.user.role)) redirect('/dashboard')
   const { lang, t } = getAdminT()
 
-  const [invoices, receipted] = await Promise.all([
+  const [all, receipted] = await Promise.all([
     prisma.invoice.findMany({ orderBy: { issuedAt: 'desc' } }),
     prisma.receipt.findMany({ where: { invoiceId: { not: null }, status: { not: 'void' } }, select: { invoiceId: true } }),
   ])
   const hasReceipt = new Set(receipted.map((r) => r.invoiceId))
+  const counts = countBy(all.map((i) => invoiceDisplayStatus(i.status, i.dueDate)))
+  const filter = pickStatus('invoice', searchParams.status)
+  const invoices = filter ? all.filter((i) => invoiceDisplayStatus(i.status, i.dueDate) === filter) : all
   const createdBy = await creators('invoice', invoices.map((i) => i.id))
   const fmt = (d: Date) => adminDate(d, lang)
-  const outstanding = invoices.filter((i) => i.status === 'sent')
-  const overdueCount = outstanding.filter((i) => invoiceDisplayStatus(i.status, i.dueDate) === 'overdue').length
+  const outstanding = all.filter((i) => i.status === 'sent')
+  const overdueCount = counts.overdue ?? 0
   const th = 'px-4 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted'
 
   return (
@@ -39,7 +43,7 @@ export default async function AdminInvoicesPage() {
         <div>
           <p className="label-mono mb-2 text-signal">ADMIN.INVOICES</p>
           <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{t.invoice.listTitle}</h1>
-          <p className="mt-1 text-sm text-text-secondary">{t.invoice.summary(invoices.length, outstanding.length, overdueCount)}</p>
+          <p className="mt-1 text-sm text-text-secondary">{t.invoice.summary(all.length, outstanding.length, overdueCount)}</p>
         </div>
         <Link
           href="/admin/invoices/new"
@@ -48,6 +52,8 @@ export default async function AdminInvoicesPage() {
           {t.invoice.newInvoice}
         </Link>
       </div>
+
+      <StatusFilter kind="invoice" lang={lang} counts={counts} active={filter} basePath="/admin/invoices" />
 
       <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
         <div className="overflow-x-auto">
@@ -69,7 +75,7 @@ export default async function AdminInvoicesPage() {
                 const shown = invoiceDisplayStatus(inv.status, inv.dueDate)
                 return (
                   <tr key={inv.id} className="transition-colors hover:bg-bg-void/60">
-                    <td className="px-4 py-4">
+                    <td className="whitespace-nowrap px-4 py-4">
                       <Link href={`/admin/invoices/${inv.id}`} className="font-mono text-xs text-text-primary hover:text-signal">{inv.number}</Link>
                       {inv.poNumber && <p className="mt-0.5 font-mono text-[11px] text-text-muted">PO {inv.poNumber}</p>}
                     </td>
@@ -94,7 +100,7 @@ export default async function AdminInvoicesPage() {
           </table>
         </div>
         {invoices.length === 0 && (
-          <div className="p-8 text-center text-sm text-text-muted">{t.invoice.empty}</div>
+          <div className="p-8 text-center text-sm text-text-muted">{filter ? t.statusGuide.noMatch : t.invoice.empty}</div>
         )}
       </div>
     </div>

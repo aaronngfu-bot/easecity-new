@@ -5,7 +5,17 @@
 
 ---
 
-## Last session: 2026-12-09 (admin console bilingual; orders and receipts rebuilt; production links and sender fixed)
+## Last session: 2026-12-09 (admin console audit: every page bilingual, row menus fixed, status guide)
+
+**Summary**: Audited every admin page in EN and 繁中 with a local Playwright pass (all 200, no console errors). Translated the pages still in English: users list / detail / role form, live-support inbox and console (shared with the magic-link page), contact forms, audit log, blog, page images (incl. 繁中 slot labels and size notes), chart tooltips. Row "More" menu was clipped by the table's overflow: now portalled with fixed positioning, flips up near the bottom, closes on scroll / Esc, and lists every non-inline action (Chinese PDF and client view were missing); confirm and issue-receipt dialogs portalled too; row actions no longer wrap. Stray "—" under the created date removed when the creator is unknown. List pages for quotes, invoices, orders and receipts gained status filter chips with counts (`?status=`) and a "What do the statuses mean?" legend (`StatusFilter`). Sidebar grouped (sales documents / clients & enquiries / website content / system) with icons and an active-page highlight; labels aligned with page titles. Contact forms gained Reply by email + mark read / replied / archive (`actions/contacts.ts`). Admins can no longer change their own role or status (UI + API). Locked the seed demo account `user@easecity.com` (random password); `admin@easecity.com` left for the owner.
+
+**Files changed**: `src/lib/admin-i18n.ts`, `src/components/admin/{DocActionBar,ConfirmDialog,IssueReceiptButton,StatusFilter,AdminChrome}.tsx`, `src/components/support/SupportConsole.tsx`, admin users / support / contacts / logs / blog / media / quotes / invoices / orders / receipts pages, `src/actions/contacts.ts`, `src/app/api/admin/users/[id]/route.ts`, `src/i18n/translations.ts`.
+
+**Verified**: `tsc --noEmit`, `next lint`, `next build` clean; Playwright: row menus fully visible (top and bottom hit-tested) on first and last rows of quotes, receipts, orders, Esc closes; zh leftovers are client data only.
+
+---
+
+## Previous session: 2026-12-09 (admin console bilingual; orders and receipts rebuilt; production links and sender fixed)
 
 **Summary**: Client links in emails pointed at `localhost` on Vercel because `NEXTAUTH_URL` was set to `http://localhost:3000` there and no public site URL existed; added `lib/site-url.ts` (`siteUrl()` prefers a non-local `SITE_URL`/`NEXT_PUBLIC_SITE_URL`, then the request host, then Vercel's production URL, never localhost on Vercel; `guardNextAuthUrl()` corrects NextAuth's URL at boot) and routed quotes, invoices, receipts, Stripe return URLs, signed-PDF and support emails, sitemap and robots through it. Document and contact-form emails now go out from `EaseCity <info@easecity.hk>` (`DOCS_EMAIL_FROM`; domain verified in Resend), reply-to the signatory; login codes stay on the auth sender. Admin console is now one language at a time following an EN / 繁中 switch in the header (`lib/admin-i18n.ts`, `getAdminT()` / `useAdminT()`): quotes, invoices, orders, receipts, their forms and panels, settings and dashboard. Orders and receipts rebuilt like quotes and invoices: overview, activity log, shared action bar (`DocActionBar`), status badges; orders get a display reference (`ORD-XXXXXX`), a client phone field and logged status changes; receipts can be voided (kept on record, PDF stamped VOID / 已作廢, invoice back to unpaid, order freed for a replacement), emailed and linked, with a PDF preview and an `?lang=zh` PDF.
 
@@ -79,6 +89,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 ---
 
 ## Recent changes log
+
+- 2026-12-09 — Admin audit: users, support, contacts, logs, blog, media and charts translated (EN / 繁中); row "More" menu no longer clipped (portal, flips up, Esc); status filters + status legend on document lists; grouped sidebar with active state; contact-form reply / status actions; self role/status change blocked; seed demo user locked.
 
 - 2026-12-09 — Production links no longer point at `localhost` (`lib/site-url.ts`; NextAuth URL guarded on Vercel); document emails sent from `info@easecity.hk`. Admin console bilingual with an EN / 繁中 switch. Orders and receipts rebuilt with overview, activity log and action bar; receipts can be voided (PDF stamped VOID), emailed and previewed; orders take a client phone.
 

@@ -1,25 +1,55 @@
 'use client'
 
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
+import {
+  FileSpreadsheet, FileText, Image as ImageIcon, Inbox, LayoutDashboard, MessagesSquare, PenSquare,
+  Receipt, ScrollText, Settings, ShoppingCart, Users, type LucideIcon,
+} from 'lucide-react'
 import { useLanguage } from '@/context/LanguageContext'
-import { toAdminLang, type AdminLang } from '@/lib/admin-i18n'
+import { adminT, toAdminLang, type AdminLang, type AdminStrings } from '@/lib/admin-i18n'
 import { SkipLink } from '@/components/a11y/SkipLink'
 
-const NAV = [
-  { href: '/admin', key: 'dashboard' as const, icon: '◉' },
-  { href: '/admin/users', key: 'users' as const, icon: '◎' },
-  { href: '/admin/quotes', key: 'quotes' as const, icon: '◈' },
-  { href: '/admin/orders', key: 'orders' as const, icon: '◈' },
-  { href: '/admin/invoices', key: 'invoices' as const, icon: '◈' },
-  { href: '/admin/receipts', key: 'receipts' as const, icon: '◈' },
-  { href: '/admin/support', key: 'support' as const, icon: '☎' },
-  { href: '/admin/contacts', key: 'contacts' as const, icon: '◇' },
-  { href: '/admin/blog', key: 'blog' as const, icon: '▤' },
-  { href: '/admin/media', key: 'media' as const, icon: '▣' },
-  { href: '/admin/settings', key: 'settings' as const, icon: '⚙' },
-  { href: '/admin/logs', key: 'logs' as const, icon: '◆' },
+type NavKey = 'dashboard' | 'users' | 'quotes' | 'orders' | 'invoices' | 'receipts' | 'support' | 'contacts' | 'blog' | 'media' | 'settings' | 'logs'
+type NavItem = { href: string; key: NavKey; icon: LucideIcon }
+
+const NAV: { group: keyof AdminStrings['chrome']['groups'] | null; items: NavItem[] }[] = [
+  { group: null, items: [{ href: '/admin', key: 'dashboard', icon: LayoutDashboard }] },
+  {
+    group: 'sales',
+    items: [
+      { href: '/admin/quotes', key: 'quotes', icon: FileText },
+      { href: '/admin/invoices', key: 'invoices', icon: FileSpreadsheet },
+      { href: '/admin/receipts', key: 'receipts', icon: Receipt },
+      { href: '/admin/orders', key: 'orders', icon: ShoppingCart },
+    ],
+  },
+  {
+    group: 'people',
+    items: [
+      { href: '/admin/users', key: 'users', icon: Users },
+      { href: '/admin/support', key: 'support', icon: MessagesSquare },
+      { href: '/admin/contacts', key: 'contacts', icon: Inbox },
+    ],
+  },
+  {
+    group: 'content',
+    items: [
+      { href: '/admin/blog', key: 'blog', icon: PenSquare },
+      { href: '/admin/media', key: 'media', icon: ImageIcon },
+    ],
+  },
+  {
+    group: 'system',
+    items: [
+      { href: '/admin/settings', key: 'settings', icon: Settings },
+      { href: '/admin/logs', key: 'logs', icon: ScrollText },
+    ],
+  },
 ]
+
+const isActive = (pathname: string, href: string) =>
+  href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(`${href}/`)
 
 /** EN / 繁中 for the console. Server-rendered admin pages read the cookie, so
  *  it is written before the refresh rather than left to the provider's effect. */
@@ -52,6 +82,8 @@ function AdminLangSwitch({ label }: { label: string }) {
 
 export function AdminChrome({ children }: { children: React.ReactNode }) {
   const { t, language } = useLanguage()
+  const at = adminT(toAdminLang(language))
+  const pathname = usePathname() ?? ''
 
   return (
     <div className="flex h-screen overflow-hidden bg-bg-void text-text-primary">
@@ -77,16 +109,33 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
             </span>
           </Link>
         </div>
-        <nav className="flex-1 space-y-1 p-3" aria-label={t.a11y.primaryNav}>
-          {NAV.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="flex min-h-11 items-center gap-3 rounded-md border border-transparent px-3 text-sm text-text-secondary transition-colors hover:border-border hover:bg-bg-surface hover:text-text-primary"
-            >
-              <span className="text-xs text-signal" aria-hidden="true">{item.icon}</span>
-              <span className="min-w-0 truncate">{t.admin[item.key]}</span>
-            </Link>
+        <nav className="flex-1 space-y-4 overflow-y-auto p-3" aria-label={t.a11y.primaryNav}>
+          {NAV.map(({ group, items }) => (
+            <div key={group ?? 'top'} className="space-y-0.5">
+              {group && (
+                <p className="px-3 pb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted/80">{at.chrome.groups[group]}</p>
+              )}
+              {items.map((item) => {
+                const active = isActive(pathname, item.href)
+                const Icon = item.icon
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative flex min-h-10 items-center gap-3 rounded-md border px-3 text-sm transition-colors ${
+                      active
+                        ? 'border-signal/25 bg-signal/10 text-text-primary'
+                        : 'border-transparent text-text-secondary hover:border-border hover:bg-bg-surface hover:text-text-primary'
+                    }`}
+                  >
+                    {active && <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-signal" aria-hidden="true" />}
+                    <Icon size={15} className={active ? 'text-signal' : 'text-text-muted'} aria-hidden />
+                    <span className="min-w-0 truncate">{t.admin[item.key]}</span>
+                  </Link>
+                )
+              })}
+            </div>
           ))}
         </nav>
         <div className="border-t border-border p-3">
@@ -118,7 +167,7 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            <AdminLangSwitch label={toAdminLang(language) === 'zh' ? '語言' : 'Language'} />
+            <AdminLangSwitch label={at.chrome.language} />
             <div className="flex items-center gap-2 rounded-sm border border-signal/25 bg-signal/10 px-2.5 py-1">
               <div className="h-1.5 w-1.5 rounded-full bg-signal animate-signal-pulse" aria-hidden="true" />
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-signal">

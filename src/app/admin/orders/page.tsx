@@ -12,18 +12,19 @@ import { creators } from '@/lib/doc-events'
 import { getAdminT } from '@/lib/admin-lang'
 import { adminDate } from '@/lib/admin-i18n'
 import { StatusBadge } from '@/components/admin/DocStatus'
+import { StatusFilter, pickStatus, countBy } from '@/components/admin/StatusFilter'
 import { OrderActions } from '@/components/admin/OrderActions'
 
 /** Admin orders: online checkouts, orders from accepted quotes, and orders
  *  recorded by staff (phone / WhatsApp / walk-in). */
 const th = 'px-4 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted'
 
-export default async function AdminOrdersPage() {
+export default async function AdminOrdersPage({ searchParams }: { searchParams: { status?: string } }) {
   const session = await getServerSession(authOptions)
   if (!session?.user || !isAdmin(session.user.role)) redirect('/dashboard')
   const { lang, t } = getAdminT()
 
-  const [orders, receipted] = await Promise.all([
+  const [all, receipted] = await Promise.all([
     prisma.order.findMany({
       orderBy: { createdAt: 'desc' },
       include: { user: { select: { name: true, email: true } }, quote: { select: { number: true, clientPhone: true } } },
@@ -31,8 +32,11 @@ export default async function AdminOrdersPage() {
     prisma.receipt.findMany({ where: { orderId: { not: null }, status: { not: 'void' } }, select: { orderId: true } }),
   ])
   const hasReceipt = new Set(receipted.map((r) => r.orderId))
+  const counts = countBy(all.map((o) => o.status))
+  const filter = pickStatus('order', searchParams.status)
+  const orders = filter ? all.filter((o) => o.status === filter) : all
   const createdBy = await creators('order', orders.map((o) => o.id))
-  const unpaid = orders.filter((o) => ['created', 'pending_payment'].includes(o.status)).length
+  const unpaid = (counts.created ?? 0) + (counts.pending_payment ?? 0)
 
   return (
     <div className="space-y-6">
@@ -40,7 +44,7 @@ export default async function AdminOrdersPage() {
         <div>
           <p className="label-mono mb-2 text-signal">ADMIN.ORDERS</p>
           <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{t.order.listTitle}</h1>
-          <p className="mt-1 text-sm text-text-secondary">{t.order.summary(orders.length, unpaid)}</p>
+          <p className="mt-1 text-sm text-text-secondary">{t.order.summary(all.length, unpaid)}</p>
         </div>
         <Link
           href="/admin/orders/new"
@@ -49,6 +53,8 @@ export default async function AdminOrdersPage() {
           {t.order.newOrder}
         </Link>
       </div>
+
+      <StatusFilter kind="order" lang={lang} counts={counts} active={filter} basePath="/admin/orders" />
 
       <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
         <div className="overflow-x-auto">
@@ -68,9 +74,10 @@ export default async function AdminOrdersPage() {
               {orders.map((order) => {
                 const client = orderClient(order)
                 const phone = client.phone ?? order.quote?.clientPhone ?? null
+                const by = createdBy.get(order.id) ?? (client.source === 'manual' ? null : t.order.sources[client.source] ?? null)
                 return (
                   <tr key={order.id} className="transition-colors hover:bg-bg-void/60">
-                    <td className="px-4 py-4">
+                    <td className="whitespace-nowrap px-4 py-4">
                       <Link href={`/admin/orders/${order.id}`} className="font-mono text-xs text-text-primary hover:text-signal">{orderRef(order.id)}</Link>
                       {order.quote && <p className="mt-0.5 font-mono text-[11px] text-text-muted">{order.quote.number}</p>}
                     </td>
@@ -85,7 +92,7 @@ export default async function AdminOrdersPage() {
                     <td className="px-4 py-4 text-xs text-text-secondary">{t.order.sources[client.source] ?? client.source}</td>
                     <td className="whitespace-nowrap px-4 py-4">
                       <p className="text-sm text-text-secondary">{adminDate(order.createdAt, lang)}</p>
-                      <p className="text-xs text-text-muted">{createdBy.get(order.id) ?? (client.source === 'manual' ? '—' : t.order.sources[client.source] ?? '—')}</p>
+                      {by && <p className="text-xs text-text-muted">{by}</p>}
                     </td>
                     <td className="px-4 py-4 text-right">
                       <OrderActions id={order.id} label={orderRef(order.id)} status={order.status} hasReceipt={hasReceipt.has(order.id)} variant="row" />
@@ -96,7 +103,7 @@ export default async function AdminOrdersPage() {
             </tbody>
           </table>
         </div>
-        {orders.length === 0 && <div className="p-8 text-center text-sm text-text-muted">{t.order.empty}</div>}
+        {orders.length === 0 && <div className="p-8 text-center text-sm text-text-muted">{filter ? t.statusGuide.noMatch : t.order.empty}</div>}
       </div>
     </div>
   )

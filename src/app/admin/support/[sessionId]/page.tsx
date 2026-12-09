@@ -6,6 +6,7 @@ import { prisma } from '@/lib/db'
 import { signAgentToken } from '@/lib/support'
 import { SupportConsole } from '@/components/support/SupportConsole'
 import Link from 'next/link'
+import { getAdminT } from '@/lib/admin-lang'
 
 /**
  * Admin view of one support conversation. Server-mints the agent token for
@@ -36,10 +37,12 @@ export default async function AdminSupportSessionPage({
     body: { en: t.body.en, zh: t.body.zh, 'zh-CN': t.body['zh-CN'] },
   }))
 
+  const { t } = getAdminT()
+
   return (
     <div className="space-y-4">
       <Link href="/admin/support" className="inline-flex items-center gap-1 text-xs text-text-muted hover:text-signal">
-        ← Live support inbox
+        {t.support.back}
       </Link>
       <SupportConsole templates={templates} sessionToken={token} sessionOverride={sessionId} />
     </div>

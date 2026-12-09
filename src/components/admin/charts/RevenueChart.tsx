@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import { useTheme } from 'next-themes'
+import { useAdminT } from '@/components/admin/useAdminT'
 import {
   AreaChart,
   Area,
@@ -20,6 +21,7 @@ interface DailyData {
 
 export function RevenueChart({ data, title, locale = 'en-US' }: { data: DailyData[] ; title: string; locale?: string }) {
   const { resolvedTheme } = useTheme()
+  const { t } = useAdminT()
   const isDark = resolvedTheme !== 'light'
 
   const colors = useMemo(
@@ -50,7 +52,6 @@ export function RevenueChart({ data, title, locale = 'en-US' }: { data: DailyDat
 
   return (
     <div className="rounded-lg border border-border bg-bg-surface p-5">
-      <p className="label-mono mb-2 text-signal">REVENUE.LINE</p>
       <h3 className="mb-4 font-display text-sm font-semibold text-text-primary">
         {title}
       </h3>
@@ -86,7 +87,7 @@ export function RevenueChart({ data, title, locale = 'en-US' }: { data: DailyDat
               }}
               labelStyle={{ color: colors.tooltipLabel }}
               itemStyle={{ color: colors.line }}
-              formatter={(value) => [`$${Number(value).toFixed(2)}`, 'Revenue']}
+              formatter={(value) => [`$${Number(value).toFixed(2)}`, t.charts.revenue]}
             />
             <Area
               type="monotone"

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { useAdminT } from '@/components/admin/useAdminT'
 
 /** Modal confirmation for actions that email a client, revoke a link or
@@ -34,9 +35,9 @@ export function ConfirmDialog({
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
 
-  if (!open) return null
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={onClose}>
+  if (!open || typeof document === 'undefined') return null
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center whitespace-normal bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={onClose}>
       <div className="w-full max-w-md rounded-xl border border-border bg-bg-surface p-5 text-left shadow-xl" onClick={(e) => e.stopPropagation()}>
         <p id="confirm-title" className="font-display text-lg font-semibold text-text-primary">{title}</p>
         <div className="mt-2 text-sm leading-relaxed text-text-secondary">{body}</div>
@@ -55,6 +56,7 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

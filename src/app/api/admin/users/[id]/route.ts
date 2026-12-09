@@ -26,6 +26,10 @@ export const PATCH = withErrorHandler(async (req, context) => {
     throw new NotFoundError('User not found')
   }
 
+  if (id === session.user.id && ((data.role && data.role !== before.role) || (data.status && data.status !== before.status))) {
+    throw new ForbiddenError('Another administrator has to change your own role or status')
+  }
+
   const actorIsSuper = isSuperAdmin(session.user.role)
 
   if (!actorIsSuper && before.role === 'SUPER_ADMIN') {

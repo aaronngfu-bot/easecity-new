@@ -4,6 +4,9 @@ import { useState, useEffect, useCallback } from 'react'
 import { motion } from 'framer-motion'
 import { Plus, Trash2, Eye, EyeOff, Loader2, RefreshCw } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { adminDate } from '@/lib/admin-i18n'
+import { useAdminT } from '@/components/admin/useAdminT'
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog'
 
 interface BlogItem {
   id: string
@@ -56,6 +59,9 @@ function slugify(s: string) {
 }
 
 export default function AdminBlogPage() {
+  const { lang, t } = useAdminT()
+  const tb = t.blog
+  const [deleting, setDeleting] = useState<string | null>(null)
   const [items, setItems] = useState<BlogItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -63,20 +69,21 @@ export default function AdminBlogPage() {
   const [editorLang, setEditorLang] = useState<'en' | 'zh' | 'zh-cn'>('zh')
   const [saving, setSaving] = useState(false)
   const [saveMsg, setSaveMsg] = useState('')
+  const [saveOk, setSaveOk] = useState(false)
 
   const load = useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch('/api/admin/blog')
       const d = await res.json()
-      if (!res.ok || !d.success) throw new Error(d.error?.message || 'Failed to load')
+      if (!res.ok || !d.success) throw new Error(d.error?.message || tb.loadFailed)
       setItems(d.data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load')
+      setError(e instanceof Error ? e.message : tb.loadFailed)
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [tb.loadFailed])
 
   useEffect(() => {
     load()
@@ -89,7 +96,7 @@ export default function AdminBlogPage() {
     try {
       const res = await fetch(`/api/admin/blog/${slug}`)
       const d = await res.json()
-      if (!res.ok) throw new Error('Failed to load post')
+      if (!res.ok) throw new Error(tb.loadFailed)
       // GET returns full post with content
       setEditor({
         id: d.data.id,
@@ -109,14 +116,14 @@ export default function AdminBlogPage() {
       })
       setEditorLang('zh')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to load post')
+      setError(e instanceof Error ? e.message : tb.loadFailed)
     }
   }
 
   const save = async () => {
     if (!editor) return
     if (!editor.title.trim() || !editor.slug.trim() || !editor.content.trim()) {
-      setSaveMsg('Title, slug, and content are required')
+      setSaveMsg(tb.required)
       return
     }
     setSaving(true)
@@ -142,7 +149,7 @@ export default function AdminBlogPage() {
           }),
         })
         const d = await res.json()
-        if (!res.ok || !d.success) throw new Error(d.error?.message || 'Save failed')
+        if (!res.ok || !d.success) throw new Error(d.error?.message || tb.saveFailed)
       } else {
         const res = await fetch('/api/admin/blog', {
           method: 'POST',
@@ -163,25 +170,31 @@ export default function AdminBlogPage() {
           }),
         })
         const d = await res.json()
-        if (!res.ok || !d.success) throw new Error(d.error?.message || 'Save failed')
+        if (!res.ok || !d.success) throw new Error(d.error?.message || tb.saveFailed)
       }
-      setSaveMsg('Saved ✓')
+      setSaveMsg(tb.saved)
+      setSaveOk(true)
       setEditor(null)
       load()
     } catch (e) {
-      setSaveMsg(e instanceof Error ? e.message : 'Save failed')
+      setSaveMsg(e instanceof Error ? e.message : tb.saveFailed)
+      setSaveOk(false)
     } finally {
       setSaving(false)
     }
   }
 
   const remove = async (slug: string) => {
-    if (!confirm(`Delete "${slug}"? This cannot be undone.`)) return
+    setSaving(true)
     try {
-      await fetch(`/api/admin/blog/${slug}`, { method: 'DELETE' })
+      const res = await fetch(`/api/admin/blog/${slug}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error(tb.deleteFailed)
       load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Delete failed')
+      setError(e instanceof Error ? e.message : tb.deleteFailed)
+    } finally {
+      setSaving(false)
+      setDeleting(null)
     }
   }
 
@@ -190,16 +203,16 @@ export default function AdminBlogPage() {
       <div className="flex items-center justify-between">
         <div>
           <p className="label-mono mb-2 text-signal">ADMIN.BLOG</p>
-          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Blog</h1>
-          <p className="mt-1 text-sm text-text-secondary">Markdown posts shown on the public site timeline.</p>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{tb.title}</h1>
+          <p className="mt-1 text-sm text-text-secondary">{tb.subtitle}</p>
         </div>
         <div className="flex items-center gap-2">
-          <button onClick={load} className="signal-secondary" aria-label="Refresh">
+          <button onClick={load} className="signal-secondary" aria-label={tb.refresh} title={tb.refresh}>
             <RefreshCw size={15} />
           </button>
-          <button onClick={openNew} className="signal-cta">
+          <button onClick={openNew} className="signal-cta whitespace-nowrap">
             <Plus size={16} />
-            New post
+            {tb.newPost}
           </button>
         </div>
       </div>
@@ -216,13 +229,8 @@ export default function AdminBlogPage() {
           className="rounded-lg border border-border bg-bg-surface p-5"
         >
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-display text-lg font-semibold text-text-primary">{editor.originalSlug ? 'Edit post' : 'New post'}</h2>
-            <div className="flex items-center gap-3">
-              {editorLang !== 'en' && (
-                <span className="text-xs text-status-success">{editorLang === 'zh' ? '繁中' : '简体'}</span>
-              )}
-              <button onClick={() => setEditor(null)} className="text-sm text-text-muted hover:text-text-primary">Cancel</button>
-            </div>
+            <h2 className="font-display text-lg font-semibold text-text-primary">{editor.originalSlug ? tb.editPost : tb.newPost}</h2>
+            <button onClick={() => setEditor(null)} className="text-sm text-text-muted hover:text-text-primary">{tb.cancel}</button>
           </div>
 
           <div className="mb-4 inline-flex rounded-md border border-border bg-bg-elevated p-0.5 text-sm">
@@ -241,7 +249,7 @@ export default function AdminBlogPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-text-secondary">
-                {editorLang === 'en' ? 'Title' : editorLang === 'zh-cn' ? '标题（简体，留空自动转换）' : '標題（繁中）'}
+                {editorLang === 'en' ? tb.titleLabel : editorLang === 'zh-cn' ? tb.titleZhCn : tb.titleZh}
               </label>
               <input
                 value={editorLang === 'en' ? editor.title : editorLang === 'zh-cn' ? editor.title_zh_cn : editor.title_zh}
@@ -253,7 +261,7 @@ export default function AdminBlogPage() {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-text-secondary">Slug</label>
+              <label className="mb-1.5 block text-sm font-medium text-text-secondary">{tb.slug}</label>
               <div className="flex gap-2">
                 <input
                   value={editor.slug}
@@ -263,11 +271,11 @@ export default function AdminBlogPage() {
                 />
                 <button
                   type="button"
-                  onClick={() => setEditor({ ...editor, slug: slugify(editorLang === 'en' ? editor.title : editor.title_zh) })}
-                  className="signal-secondary shrink-0"
-                  title="Auto-generate from title"
+                  onClick={() => setEditor({ ...editor, slug: slugify(editor.title) })}
+                  className="signal-secondary shrink-0 whitespace-nowrap"
+                  title={tb.autoHint}
                 >
-                  auto
+                  {tb.auto}
                 </button>
               </div>
             </div>
@@ -275,7 +283,7 @@ export default function AdminBlogPage() {
 
           <div className="mt-4">
             <label className="mb-1.5 block text-sm font-medium text-text-secondary">
-              {editorLang === 'en' ? 'Excerpt (optional)' : editorLang === 'zh-cn' ? '摘要（简体，留空自动转换）' : '摘要（繁中，選填）'}
+              {editorLang === 'en' ? tb.excerpt : editorLang === 'zh-cn' ? tb.excerptZhCn : tb.excerptZh}
             </label>
             <input
               value={editorLang === 'en' ? editor.excerpt : editorLang === 'zh-cn' ? editor.excerpt_zh_cn : editor.excerpt_zh}
@@ -283,12 +291,12 @@ export default function AdminBlogPage() {
                 setEditor({ ...editor, ...(editorLang === 'en' ? { excerpt: e.target.value } : editorLang === 'zh-cn' ? { excerpt_zh_cn: e.target.value } : { excerpt_zh: e.target.value }) })
               }
               className="glass-input"
-              placeholder="One-line summary shown on the timeline"
+              placeholder={tb.excerptPlaceholder}
             />
           </div>
 
           <div className="mt-4">
-            <label className="mb-1.5 block text-sm font-medium text-text-secondary">Cover image</label>
+            <label className="mb-1.5 block text-sm font-medium text-text-secondary">{tb.cover}</label>
             <div className="flex items-start gap-3">
               {editor.image && (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -299,7 +307,7 @@ export default function AdminBlogPage() {
                   value={editor.image}
                   onChange={(e) => setEditor({ ...editor, image: e.target.value })}
                   className="glass-input"
-                  placeholder="Image URL (or upload below)"
+                  placeholder={tb.imagePlaceholder}
                 />
                 <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-text-muted hover:text-signal">
                   <input
@@ -310,7 +318,8 @@ export default function AdminBlogPage() {
                       const file = e.target.files?.[0]
                       if (!file) return
                       setSaving(true)
-                      setSaveMsg('Uploading…')
+                      setSaveMsg(tb.uploading)
+                      setSaveOk(true)
                       try {
                         const buf = await file.arrayBuffer()
                         const bytes = new Uint8Array(buf)
@@ -329,18 +338,19 @@ export default function AdminBlogPage() {
                           body: JSON.stringify({ filename: file.name, contentType: file.type, data }),
                         })
                         const d = await res.json()
-                        if (!res.ok || !d.success) throw new Error(d.error?.message || 'Upload failed')
+                        if (!res.ok || !d.success) throw new Error(d.error?.message || tb.uploadFailed)
                         setEditor((prev) => (prev ? { ...prev, image: d.data.url } : prev))
-                        setSaveMsg('Uploaded ✓')
+                        setSaveMsg(tb.uploaded)
                       } catch (err) {
-                        setSaveMsg(err instanceof Error ? err.message : 'Upload failed')
+                        setSaveMsg(err instanceof Error ? err.message : tb.uploadFailed)
+                        setSaveOk(false)
                       } finally {
                         setSaving(false)
                       }
                     }}
                   />
-                  <span className="signal-secondary min-h-0 px-3 py-1.5 text-xs">Upload image</span>
-                  Uploads to Vercel Blob storage
+                  <span className="signal-secondary min-h-0 whitespace-nowrap px-3 py-1.5 text-xs">{tb.upload}</span>
+                  {tb.uploadHint}
                 </label>
               </div>
             </div>
@@ -348,7 +358,7 @@ export default function AdminBlogPage() {
 
           <div className="mt-4">
             <label className="mb-1.5 block text-sm font-medium text-text-secondary">
-              {editorLang === 'en' ? 'Content (Markdown)' : editorLang === 'zh-cn' ? '内容（简体，留空自动转换）' : '內容（繁中，Markdown）'}
+              {editorLang === 'en' ? tb.content : editorLang === 'zh-cn' ? tb.contentZhCn : tb.contentZh}
             </label>
             <textarea
               value={editorLang === 'en' ? editor.content : editorLang === 'zh-cn' ? editor.content_zh_cn : editor.content_zh}
@@ -370,13 +380,13 @@ export default function AdminBlogPage() {
                 className="h-4 w-4 accent-[var(--signal)]"
               />
               {editor.published ? <Eye size={15} className="text-signal" /> : <EyeOff size={15} />}
-              Published
+              {tb.published}
             </label>
             <div className="flex items-center gap-3">
-              {saveMsg && <span className={cn('text-sm', saveMsg.startsWith('Saved') ? 'text-status-success' : 'text-status-danger')}>{saveMsg}</span>}
+              {saveMsg && <span role="status" className={cn('text-sm', saveOk ? 'text-status-success' : 'text-status-danger')}>{saveMsg}</span>}
               <button onClick={save} disabled={saving} className="signal-cta disabled:opacity-60">
                 {saving ? <Loader2 size={16} className="animate-spin" /> : null}
-                Save
+                {tb.save}
               </button>
             </div>
           </div>
@@ -385,32 +395,44 @@ export default function AdminBlogPage() {
 
       <div className="space-y-3">
         {loading ? (
-          <div className="rounded-lg border border-border bg-bg-surface p-8 text-center text-sm text-text-muted">Loading…</div>
+          <div className="rounded-lg border border-border bg-bg-surface p-8 text-center text-sm text-text-muted">{tb.loading}</div>
         ) : items.length === 0 ? (
-          <div className="rounded-lg border border-border bg-bg-surface p-8 text-center text-sm text-text-muted">
-            No posts yet. Click “New post” to write the first update.
-          </div>
+          <div className="rounded-lg border border-border bg-bg-surface p-8 text-center text-sm text-text-muted">{tb.empty}</div>
         ) : (
           items.map((item) => (
             <div key={item.id} className="flex items-center justify-between rounded-lg border border-border bg-bg-surface p-4">
               <button onClick={() => openEdit(item.slug)} className="flex-1 text-left">
                 <div className="flex items-center gap-3">
-                  <span className={cn('rounded-sm border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em]', item.published ? 'bg-signal/15 text-signal border-signal/25' : 'bg-bg-elevated/50 text-text-muted border-border')}>
-                    {item.published ? 'live' : 'draft'}
+                  <span
+                    title={item.published ? tb.liveHint : tb.draftHint}
+                    className={cn('whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em]', item.published ? 'bg-signal/15 text-signal border-signal/25' : 'bg-bg-elevated/50 text-text-muted border-border')}
+                  >
+                    {item.published ? tb.live : tb.draft}
                   </span>
                   <h3 className="text-sm font-semibold text-text-primary">{item.title}</h3>
                 </div>
                 <p className="mt-1 font-mono text-xs text-text-muted">
-                  /{item.slug} · updated {new Date(item.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  /{item.slug} · {tb.updated(adminDate(new Date(item.updatedAt), lang))}
                 </p>
               </button>
-              <button onClick={() => remove(item.slug)} className="ml-4 p-2 text-text-muted transition-colors hover:text-status-danger" aria-label="Delete">
+              <button onClick={() => setDeleting(item.slug)} className="ml-4 p-2 text-text-muted transition-colors hover:text-status-danger" aria-label={t.common.delete} title={t.common.delete}>
                 <Trash2 size={16} />
               </button>
             </div>
           ))
         )}
       </div>
+
+      <ConfirmDialog
+        open={!!deleting}
+        title={tb.deleteTitle(deleting ?? '')}
+        body={tb.deleteBody}
+        confirmLabel={t.common.delete}
+        danger
+        pending={saving}
+        onConfirm={() => deleting && remove(deleting)}
+        onClose={() => setDeleting(null)}
+      />
     </div>
   )
 }

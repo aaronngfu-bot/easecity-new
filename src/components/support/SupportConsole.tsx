@@ -4,6 +4,8 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { CheckCheck, Send, LogOut, RefreshCw, MessageSquareText } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { useAdminT } from '@/components/admin/useAdminT'
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog'
 
 interface QueueItem {
   id: string
@@ -65,6 +67,10 @@ export function SupportConsole({
   const [sending, setSending] = useState(false)
   const [authed, setAuthed] = useState<boolean | null>(null)
   const [visitorTyping, setVisitorTyping] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const { t: at } = useAdminT()
+  const ts = at.support
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastTypingPing = useRef(0)
 
@@ -137,8 +143,14 @@ export function SupportConsole({
   }, [sessionId, token])
 
   const close = async () => {
-    await fetch(`/api/support/agent?${authQuery}`, { method: 'DELETE' })
-    await load()
+    setClosing(true)
+    try {
+      await fetch(`/api/support/agent?${authQuery}`, { method: 'DELETE' })
+      await load()
+    } finally {
+      setClosing(false)
+      setConfirmClose(false)
+    }
   }
 
   const lang = (session?.language || 'en') as 'en' | 'zh' | 'zh-CN'
@@ -146,8 +158,8 @@ export function SupportConsole({
   if (authed === false) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center p-6">
-        <div className="rounded-xl border border-status-danger/25 bg-status-danger/5 p-6 text-center text-sm text-status-danger max-w-md">
-          This support link is invalid or has expired. Request a new link by escalating a chat again.
+        <div className="max-w-md rounded-xl border border-status-danger/25 bg-status-danger/5 p-6 text-center text-sm text-status-danger">
+          {ts.invalidLink}
         </div>
       </div>
     )
@@ -156,12 +168,15 @@ export function SupportConsole({
   if (!session) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center text-sm text-text-muted">
-        Loading session…
+        {ts.loading}
       </div>
     )
   }
 
   const ended = session.status === 'closed'
+  const statusTone = session.status === 'waiting' ? 'border-status-warning/25 bg-status-warning/10 text-status-warning' : ended ? 'border-border bg-bg-elevated text-text-muted' : 'border-signal/25 bg-signal/10 text-signal'
+  const queueHref = (q: QueueItem) =>
+    sessionOverride ? `/admin/support/${q.id}` : `/support/console?session=${q.id}&token=${encodeURIComponent(q.token)}`
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8">
@@ -169,23 +184,23 @@ export function SupportConsole({
         <div>
           <p className="label-mono mb-1 text-signal">SUPPORT.CONSOLE</p>
           <h1 className="font-display text-2xl font-semibold text-text-primary">
-            {session.name || 'Visitor'}
-            <span className="ml-2 rounded-sm border border-signal/25 bg-signal/10 px-1.5 py-0.5 align-middle font-mono text-[10px] uppercase tracking-[0.14em] text-signal">
-              {session.status}
+            {session.name || ts.visitor}
+            <span title={ts.statusHints[session.status]} className={`ml-2 whitespace-nowrap rounded-sm border px-1.5 py-0.5 align-middle font-mono text-[10px] uppercase tracking-[0.12em] ${statusTone}`}>
+              {ts.statuses[session.status] ?? session.status}
             </span>
-            <span className="ml-2 rounded-sm border border-border bg-bg-elevated px-1.5 py-0.5 align-middle font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-              {session.language}
+            <span className="ml-2 whitespace-nowrap rounded-sm border border-border bg-bg-elevated px-1.5 py-0.5 align-middle font-mono text-[10px] tracking-[0.08em] text-text-muted">
+              {ts.langs[session.language] ?? session.language}
             </span>
           </h1>
           {session.email && <p className="mt-1 font-mono text-xs text-text-muted">{session.email}</p>}
           {session.pageUrl && <p className="mt-0.5 font-mono text-[10px] text-text-muted/70">{session.pageUrl}</p>}
         </div>
         <div className="flex gap-2">
-          <button onClick={() => { load(); loadQueue() }} className="signal-secondary !px-3" aria-label="Refresh">
+          <button onClick={() => { load(); loadQueue() }} className="signal-secondary !px-3" aria-label={ts.refresh} title={ts.refresh}>
             <RefreshCw size={15} />
           </button>
           {!ended && (
-            <button onClick={close} className="signal-secondary !px-3 !text-status-danger" aria-label="Close conversation">
+            <button onClick={() => setConfirmClose(true)} className="signal-secondary !px-3 !text-status-danger" aria-label={ts.close} title={ts.close}>
               <LogOut size={15} />
             </button>
           )}
@@ -194,21 +209,18 @@ export function SupportConsole({
 
       {queue.length > 1 && (
         <div className="mb-5 rounded-lg border border-border bg-bg-surface p-3">
-          <p className="label-mono mb-2 text-text-muted">OPEN SESSIONS ({queue.length})</p>
+          <p className="mb-2 text-xs font-medium text-text-muted">{ts.otherOpen(queue.length - 1)}</p>
           <ul className="space-y-1">
             {queue.filter((q) => q.id !== sessionId).map((q) => (
               <li key={q.id} className="flex items-center justify-between gap-3 text-xs">
                 <span className="truncate text-text-secondary">
-                  <span className={cn('mr-2 rounded-sm px-1.5 py-0.5 font-mono text-[10px] uppercase', q.status === 'waiting' ? 'bg-status-warning/10 text-status-warning' : 'bg-signal/10 text-signal')}>
-                    {q.status}
+                  <span className={cn('mr-2 whitespace-nowrap rounded-sm px-1.5 py-0.5 font-mono text-[10px] uppercase', q.status === 'waiting' ? 'bg-status-warning/10 text-status-warning' : 'bg-signal/10 text-signal')}>
+                    {ts.statuses[q.status] ?? q.status}
                   </span>
-                  {q.name || 'Visitor'} · {q.lastMessage.slice(0, 40)}
+                  {q.name || ts.visitor} · {q.lastMessage.slice(0, 40)}
                 </span>
-                <a
-                  href={`/support/console?session=${q.id}&token=${encodeURIComponent(q.token)}`}
-                  className="shrink-0 font-mono text-[11px] text-signal hover:underline"
-                >
-                  open →
+                <a href={queueHref(q)} className="shrink-0 text-[11px] font-medium text-signal hover:underline">
+                  {ts.open}
                 </a>
               </li>
             ))}
@@ -221,8 +233,8 @@ export function SupportConsole({
           {messages.map((m) => (
             <div key={m.id} className={cn('flex', m.role === 'visitor' ? 'justify-start' : m.role === 'agent' ? 'justify-end' : 'justify-center')}>
               {m.role === 'system' ? (
-                <span className="rounded-full border border-border bg-bg-elevated px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-                  conversation ended
+                <span className="rounded-full border border-border bg-bg-elevated px-3 py-1 text-[11px] text-text-muted">
+                  {ts.ended}
                 </span>
               ) : (
                 <div className={cn(
@@ -233,7 +245,7 @@ export function SupportConsole({
                 )}>
                   {m.role === 'agent' && m.templateId && (
                     <span className="mb-1 flex items-center gap-1 font-mono text-[9px] uppercase tracking-[0.14em] text-signal/70">
-                      <MessageSquareText size={9} /> template
+                      <MessageSquareText size={9} /> {ts.template}
                     </span>
                   )}
                   {m.content}
@@ -249,14 +261,14 @@ export function SupportConsole({
                   <span className="h-2 w-2 rounded-full bg-text-muted motion-safe:animate-bounce [animation-delay:150ms]" />
                   <span className="h-2 w-2 rounded-full bg-text-muted motion-safe:animate-bounce [animation-delay:300ms]" />
                 </span>
-                <span className="sr-only">Visitor is typing</span>
+                <span className="sr-only">{ts.typing}</span>
               </div>
             </div>
           )}
           {ended && messages[messages.length - 1]?.role !== 'system' && (
             <div className="flex justify-center">
-              <span className="rounded-full border border-border bg-bg-elevated px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-                conversation ended
+              <span className="rounded-full border border-border bg-bg-elevated px-3 py-1 text-[11px] text-text-muted">
+                {ts.ended}
               </span>
             </div>
           )}
@@ -285,8 +297,9 @@ export function SupportConsole({
                 onClick={() => setShowTemplates((v) => !v)}
                 className={cn('inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border transition-colors',
                   showTemplates ? 'border-signal/40 bg-signal/10 text-signal' : 'border-border text-text-muted hover:text-signal')}
-                aria-label="Canned templates"
-                title="Canned templates"
+                aria-label={ts.templates}
+                aria-expanded={showTemplates}
+                title={ts.templates}
               >
                 <MessageSquareText size={16} />
               </button>
@@ -294,7 +307,8 @@ export function SupportConsole({
                 value={input}
                 onChange={(e) => { setInput(e.target.value); pingAgentTyping() }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(input) } }}
-                placeholder={`Reply in ${lang === 'en' ? 'English' : lang === 'zh' ? '繁體中文' : '简体中文'}…`}
+                placeholder={ts.replyIn(ts.langs[lang] ?? lang)}
+                aria-label={ts.replyIn(ts.langs[lang] ?? lang)}
                 maxLength={4000}
                 className="glass-input flex-1 !py-2 !text-sm"
               />
@@ -303,7 +317,8 @@ export function SupportConsole({
                 onClick={() => send(input)}
                 disabled={sending || !input.trim()}
                 className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg glass-cta !px-3 disabled:opacity-40"
-                aria-label="Send reply"
+                aria-label={ts.send}
+                title={ts.send}
               >
                 <Send size={16} />
               </button>
@@ -312,10 +327,21 @@ export function SupportConsole({
         )}
       </div>
 
-      <p className="mt-4 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
+      <p className="mt-4 flex items-center gap-1.5 text-[11px] text-text-muted">
         <CheckCheck size={12} className="text-signal" />
-        replies appear in the visitor&apos;s chat within ~4s
+        {ts.delivery}
       </p>
+
+      <ConfirmDialog
+        open={confirmClose}
+        title={ts.closeTitle}
+        body={ts.closeBody}
+        confirmLabel={ts.close}
+        danger
+        pending={closing}
+        onConfirm={close}
+        onClose={() => setConfirmClose(false)}
+      />
     </div>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import { useTheme } from 'next-themes'
+import { useAdminT } from '@/components/admin/useAdminT'
 import {
   BarChart,
   Bar,
@@ -20,6 +21,7 @@ interface DailyData {
 
 export function OrdersChart({ data, title, locale = 'en-US' }: { data: DailyData[] ; title: string; locale?: string }) {
   const { resolvedTheme } = useTheme()
+  const { t } = useAdminT()
   const isDark = resolvedTheme !== 'light'
 
   const colors = useMemo(
@@ -49,7 +51,6 @@ export function OrdersChart({ data, title, locale = 'en-US' }: { data: DailyData
 
   return (
     <div className="rounded-lg border border-border bg-bg-surface p-5">
-      <p className="label-mono mb-2 text-signal">ORDERS.BAR</p>
       <h3 className="mb-4 font-display text-sm font-semibold text-text-primary">
         {title}
       </h3>
@@ -79,7 +80,7 @@ export function OrdersChart({ data, title, locale = 'en-US' }: { data: DailyData
               }}
               labelStyle={{ color: colors.tooltipLabel }}
               itemStyle={{ color: colors.bar }}
-              formatter={(value) => [String(value), 'Orders']}
+              formatter={(value) => [String(value), t.charts.orders]}
             />
             <Bar dataKey="orders" fill={colors.bar} radius={[4, 4, 0, 0]} />
           </BarChart>

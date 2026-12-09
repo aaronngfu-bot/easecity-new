@@ -20,6 +20,8 @@
 - 修正 Vercel 上電郵連結指向 `localhost`：Vercel 的 `NEXTAUTH_URL` 為 `http://localhost:3000` 而又沒有公開網址設定；新增 `lib/site-url.ts`，優先使用非本機的 `SITE_URL`／`NEXT_PUBLIC_SITE_URL`，其次為請求網域及 Vercel 正式網址，在 Vercel 上永不使用 localhost，並於啟動時修正 NextAuth 網址。報價、發票、收據、Stripe 返回網址、客服及已簽 PDF 通知、sitemap、robots 均改用此函式。單據及聯絡表格電郵改由 `EaseCity <info@easecity.hk>` 發出（Resend 已驗證網域），回覆地址為簽發人；登入驗證碼維持原寄件人。
 - 對外聯絡電郵 `admin@easecity.hk` 全部改為 `info@easecity.hk`（內部通知收件人預設值不變）；付款條款預設值改為「50% 訂金，餘額發票後 14 天內」，與條款第 4 條一致。
 
+- 管理台全面檢查：用戶、即時客服、聯絡表格、操作紀錄、網誌、頁面圖片及圖表補上中英文；列表「更多」選單改為浮層（不再被表格遮擋，近底部自動向上展開，捲動或 Esc 關閉，並補回中文 PDF、客戶視角）；確認及發出收據對話框同樣改為浮層；建立欄未知建立人時不再顯示「—」；報價單、發票、訂單、收據列表新增狀態篩選（附數量）及「各狀態是甚麼意思？」說明；側欄分組、加圖示及目前頁面標示；聯絡表格可電郵回覆及標示已讀／已回覆／封存；管理員不能更改自己的角色或狀態。已驗證：`tsc`、`next lint`、`next build` 通過，Playwright 中英文全頁 200、選單完整可見。
+
 ## 2026-08-31 — 修復 dev server `.next` 損毀、`/ec-share` 首屏在大尺寸螢幕不再留過大空隙
 
 - **`.next` 損毀導致頁面完全無樣式**：使用者回報「產品頁首個 section 大尺寸留白太大」，實際檢查時發現 `.editorial_hero__57Eoa` 的 `getComputedStyle` 顯示 `display: block`、`min-height: 0`、無 padding——`editorial.module.css` 整個沒生效。追查發現頁面引用的 `/_next/static/css/app/(public)/ec-share/page.css` 回傳 404。根因是上一個 session 曾在 `next dev` 仍在跑的同時執行 `next build`，兩者共用同一個 `.next` 目錄，當時已知會撞出無關的 `MODULE_NOT_FOUND`，但沒有徹底清除留下的殘留狀態，讓 dev server 之後持續生成/提供錯誤或缺失的 CSS chunk。修法：關掉舊的 dev server process、刪除整個 `.next`、重新啟動，CSS chunk 正常編譯，頁面樣式恢復。
