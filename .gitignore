@@ -83,3 +83,6 @@ logo.svg
 
 # PDF preview render output
 .preview/
+
+# Python bytecode (docs/legal tooling)
+__pycache__/
