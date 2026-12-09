@@ -28,7 +28,6 @@ export function quotePdfFromRecord(
     withChop: opts.withChop ?? quote.issuerChop,
     issuer: {
       name: quote.issuerName,
-      email: quote.issuerEmail,
       title: quote.issuerTitle,
       signatureUrl: quote.issuerSignatureUrl,
       signedAt: quote.issuerSignedAt,

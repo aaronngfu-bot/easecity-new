@@ -96,13 +96,13 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     receipt: 'OFFICIAL RECEIPT', receiptCjk: '',
     quotationNo: 'Quotation No.', dateOfIssue: 'Date of Issue', validUntil: 'Valid Until',
     receiptNo: 'Receipt No.', inRespectOf: 'In respect of Quotation',
-    preparedFor: 'Prepared for', preparedBy: 'Prepared by', receivedFrom: 'Received with thanks from',
+    preparedFor: 'Prepared for', receivedFrom: 'Received with thanks from',
     description: 'Description', qty: 'Qty', unitPrice: 'Unit Price', amount: 'Amount',
     total: 'Total',
     notes: 'Notes', paymentTerms: 'Payment Terms', bank: 'Bank',
     accountName: 'Account Name', accountNumber: 'Account Number',
     paymentBankDetails: 'Payment & Bank Details', terms: 'Terms & Conditions',
-    fpsId: 'FPS ID', paymentRef: 'Payment Reference',
+    fpsId: 'FPS ID',
     onlinePayment: 'Online Payment', onlinePaymentValue: 'Card, via your quote link',
     accepted: 'Accepted & Approved', onBehalf: 'For and on behalf of',
     signature: 'Signature', authorisedSignature: 'Authorised Signature',
@@ -126,13 +126,13 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     receipt: '正式收據', receiptCjk: '',
     quotationNo: '報價單編號', dateOfIssue: '發出日期', validUntil: '有效期至',
     receiptNo: '收據編號', inRespectOf: '相關報價單',
-    preparedFor: '客戶', preparedBy: '負責人', receivedFrom: '茲收到',
+    preparedFor: '客戶', receivedFrom: '茲收到',
     description: '項目說明', qty: '數量', unitPrice: '單價', amount: '金額',
     total: '總額',
     notes: '備註', paymentTerms: '付款條款', bank: '銀行',
     accountName: '帳戶名稱', accountNumber: '帳戶號碼',
     paymentBankDetails: '付款及銀行資料', terms: '條款及細則',
-    fpsId: '轉數快識別碼', paymentRef: '付款參考編號',
+    fpsId: '轉數快識別碼',
     onlinePayment: '網上付款', onlinePaymentValue: '經報價連結以信用卡付款',
     accepted: '客戶確認及批准', onBehalf: '公司授權代表',
     signature: '簽署', authorisedSignature: '授權簽署',
@@ -437,9 +437,11 @@ async function drawCompanyChop(
 }
 
 /** Formal letterhead: logo mark top-left, company block (registered name +
- *  BR No. + address), doc title top-right, double rule. Title comes from the
- *  doc-language COPY table (single-language documents). */
-async function drawLetterhead(doc: PDFDocument, page: import('pdf-lib').PDFPage, ctx: Ctx, title: string, company: CompanyPayDetails) {
+ *  address + contact row), doc title top-right, double rule. The rule sits
+ *  13pt under the contact row, so a hidden or one-line address closes the
+ *  block up. Returns how far above the two-line-address position (696) the
+ *  rule ended up — callers lift the rest of page 1 by that much. */
+async function drawLetterhead(doc: PDFDocument, page: import('pdf-lib').PDFPage, ctx: Ctx, title: string, company: CompanyPayDetails): Promise<number> {
   const M = 54
   // Vertical rhythm: content top 792 (title baseline), footer note baseline 42.
   // Title baseline sits 16pt below the logo top so the big type doesn't hug
@@ -454,25 +456,27 @@ async function drawLetterhead(doc: PDFDocument, page: import('pdf-lib').PDFPage,
     ctx.draw(page, 'EaseCity', M, 770, 16, { bold: true })
   }
   // Company block under logo: registered name + address + contact row
-  // (web / phone / email, each prefixed with a small glyph). Fixed budget
-  // so the block never runs into the double rule below (696/692).
+  // (web / phone / email, each prefixed with a small glyph).
   // Note: business registration number is NOT printed — quotes don't require it.
   ctx.draw(page, company.companyName, M, 744, 8.5, { color: MUTED })
   let ly = 733
   if (company.companyAddress && company.showAddress) {
     // Full content width: the title only occupies the band above y≈780, so
-    // the address can run wide and stay within two lines (rule sits at 696).
+    // the address can run wide; more than two lines would push the rule down.
     ly = ctx.wrap(page, company.companyAddress, M, ly, 595 - M * 2, 8.5, { color: MUTED, lineHeight: 11 })
   }
-  drawContactRow(page, ctx, { x: M, baselineY: ly - 2 })
+  const contactBaseline = ly - 2
+  drawContactRow(page, ctx, { x: M, baselineY: contactBaseline })
+  const ruleY = contactBaseline - 13
 
   // Doc title top-right (single big title; mono-language documents) —
   // baseline 792: cap-top ≈ 792+14 ≈ 806, comfortably below the page edge
   ctx.draw(page, title, 595 - M, 784, 20, { bold: true, alignRight: 595 - M })
 
   // Double rule: 1.6pt dark + hairline — formal document staple, prints crisply in mono
-  page.drawLine({ start: { x: M, y: 696 }, end: { x: 595 - M, y: 696 }, thickness: LINE_HEAVY, color: HAIR_DARK })
-  page.drawLine({ start: { x: M, y: 692 }, end: { x: 595 - M, y: 692 }, thickness: LINE_HAIR, color: HAIR })
+  page.drawLine({ start: { x: M, y: ruleY }, end: { x: 595 - M, y: ruleY }, thickness: LINE_HEAVY, color: HAIR_DARK })
+  page.drawLine({ start: { x: M, y: ruleY - 4 }, end: { x: 595 - M, y: ruleY - 4 }, thickness: LINE_HAIR, color: HAIR })
+  return ruleY - 696
 }
 
 /** Footer on every page, drawn once all pages exist: hairline, then one row —
@@ -590,7 +594,6 @@ function partyBlock(ctx: Ctx, page: import('pdf-lib').PDFPage, y: number, label:
  *  back to the sales contact in admin settings. */
 export interface QuoteIssuer {
   name?: string | null
-  email?: string | null
   title?: string | null
   signatureUrl?: string | null // PNG/JPEG on our Blob store, or a data URI
   signedAt?: Date | null
@@ -622,7 +625,6 @@ export async function buildQuotePdf(opts: BaseDoc & {
   const company = await getCompanyPayDetails()
   const issuer = {
     name: opts.issuer?.name?.trim() || company.contactName,
-    email: opts.issuer?.email?.trim() || company.contactEmail,
     title: opts.issuer?.title?.trim() || company.contactTitle,
     signatureUrl: opts.issuer?.signatureUrl || null,
     signedAt: opts.issuer?.signedAt ?? null,
@@ -633,28 +635,21 @@ export async function buildQuotePdf(opts: BaseDoc & {
   let page = doc.addPage([595, 842]) // A4
   const M = 54
 
-  await drawLetterhead(doc, page, ctx, L(lang, 'quotation'), company)
+  // Everything above the items table moves with the letterhead rule.
+  const lift = await drawLetterhead(doc, page, ctx, L(lang, 'quotation'), company)
 
   // Number + issue date (left column, formal doc references) — values in a
-  // second column at x 190 so the labels never collide with them.
-  ctx.label(page, L(lang, 'quotationNo'), '', M, 662, 8.5)
-  ctx.draw(page, number, 190, 662, 10, { bold: true })
-  ctx.label(page, L(lang, 'dateOfIssue'), '', M, 642, 8.5)
-  ctx.draw(page, fmtDateByLang(issuedAt, lang), 190, 642, 9.5)
+  // second column at x 190 so the labels never collide with them. Our
+  // signatory is shown once, in the signature block.
+  ctx.label(page, L(lang, 'quotationNo'), '', M, 662 + lift, 8.5)
+  ctx.draw(page, number, 190, 662 + lift, 10, { bold: true })
+  ctx.label(page, L(lang, 'dateOfIssue'), '', M, 642 + lift, 8.5)
+  ctx.draw(page, fmtDateByLang(issuedAt, lang), 190, 642 + lift, 9.5)
   if (validUntil) {
-    ctx.label(page, L(lang, 'validUntil'), '', M, 622, 8.5)
-    ctx.draw(page, fmtDateByLang(validUntil, lang), 190, 622, 9.5)
+    ctx.label(page, L(lang, 'validUntil'), '', M, 622 + lift, 8.5)
+    ctx.draw(page, fmtDateByLang(validUntil, lang), 190, 622 + lift, 9.5)
   }
-
-  // Our contact for this quote, top-right opposite the references — the
-  // client sees who to call before reading anything else.
-  if (issuer.name) {
-    ctx.label(page, L(lang, 'preparedBy'), '', 340, 662, 8.5)
-    ctx.draw(page, issuer.name, 340, 642, 10, { bold: true })
-    const sub = [issuer.title, issuer.email].filter(Boolean).join('  ·  ')
-    if (sub) ctx.draw(page, sub, 340, 622, 9, { color: MUTED })
-  }
-  partyBlock(ctx, page, 594, L(lang, 'preparedFor'), clientName, clientEmail ?? null)
+  partyBlock(ctx, page, 594 + lift, L(lang, 'preparedFor'), clientName, clientEmail ?? null)
 
   // ── Items table ─────────────────────────────────────────────────────────
   // Each row: title (ink) with qty / unit / amount on its first baseline,
@@ -685,7 +680,7 @@ export async function buildQuotePdf(opts: BaseDoc & {
   })
 
   const cur = currency.toUpperCase() + ' '
-  let y = tableHeader(page, 524)
+  let y = tableHeader(page, 524 + lift)
   rows.forEach((row, i) => {
     if (y - row.height < ITEMS_FLOOR) {
       page = doc.addPage([595, 842])
@@ -749,7 +744,6 @@ export async function buildQuotePdf(opts: BaseDoc & {
   const payRight: Row[] = [
     ...(company.fpsId ? [[L(lang, 'fpsId'), company.fpsId] as Row] : []),
     ...(opts.paymentMode === 'stripe' ? [[L(lang, 'onlinePayment'), L(lang, 'onlinePaymentValue')] as Row] : []),
-    [L(lang, 'paymentRef'), number],
   ]
   const lines = (v: string, w: number) => ctx.measureLines(v, w, 9)
   /** Draws (or, with p = null, only measures) the block; returns the baseline after it. */
@@ -941,22 +935,22 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   const M = 54
   const company = await getCompanyPayDetails()
 
-  await drawLetterhead(doc, page, ctx, L(lang, 'receipt'), company)
+  const lift = await drawLetterhead(doc, page, ctx, L(lang, 'receipt'), company)
 
-  ctx.label(page, L(lang, 'receiptNo'), '', M, 662, 8.5)
-  ctx.draw(page, number, 190, 662, 10, { bold: true })
-  ctx.label(page, L(lang, 'dateOfIssue'), '', M, 642, 8.5)
-  ctx.draw(page, fmtDateByLang(issuedAt, lang), 190, 642, 9.5)
+  ctx.label(page, L(lang, 'receiptNo'), '', M, 662 + lift, 8.5)
+  ctx.draw(page, number, 190, 662 + lift, 10, { bold: true })
+  ctx.label(page, L(lang, 'dateOfIssue'), '', M, 642 + lift, 8.5)
+  ctx.draw(page, fmtDateByLang(issuedAt, lang), 190, 642 + lift, 9.5)
   if (quoteNumber) {
-    ctx.label(page, L(lang, 'inRespectOf'), '', M, 622, 8.5)
-    ctx.draw(page, quoteNumber, 190, 622, 9.5)
+    ctx.label(page, L(lang, 'inRespectOf'), '', M, 622 + lift, 8.5)
+    ctx.draw(page, quoteNumber, 190, 622 + lift, 9.5)
   }
 
-  partyBlock(ctx, page, 594, L(lang, 'receivedFrom'), clientName, clientEmail ?? null)
-  page.drawLine({ start: { x: M, y: 546 }, end: { x: 595 - M, y: 546 }, thickness: LINE_HAIR, color: HAIR })
+  partyBlock(ctx, page, 594 + lift, L(lang, 'receivedFrom'), clientName, clientEmail ?? null)
+  page.drawLine({ start: { x: M, y: 546 + lift }, end: { x: 595 - M, y: 546 + lift }, thickness: LINE_HAIR, color: HAIR })
 
   // Being payment of — formal receipt wording
-  let y = 520
+  let y = 520 + lift
   ctx.label(page, L(lang, 'beingPaymentOf'), '', M, y, 9)
   y -= 18
   const desc = items.map((it) => descriptionTitle(it.description)).join('; ')

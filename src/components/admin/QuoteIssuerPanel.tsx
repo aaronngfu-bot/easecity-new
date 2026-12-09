@@ -82,7 +82,7 @@ export function QuoteIssuerPanel({
         <div>
           <p className="text-sm font-medium text-text-primary">Our signatory 我方簽發</p>
           <p className="mt-1 text-xs leading-relaxed text-text-muted">
-            Printed under “For and on behalf of” and beside the client’s name. Blank fields use the sales contact in settings.
+            Printed under “For and on behalf of”. Blank fields use the sales contact in settings.
           </p>
         </div>
 
@@ -91,7 +91,7 @@ export function QuoteIssuerPanel({
           <input value={name} onChange={(e) => edit(setName)(e.target.value)} className={inputCls} placeholder="Frankie Lam" />
         </label>
         <label className="block space-y-1.5">
-          <span className={labelCls}>Email 電郵</span>
+          <span className={labelCls}>Email 電郵 · client replies to the quote email go here</span>
           <input value={email} onChange={(e) => edit(setEmail)(e.target.value)} type="email" className={inputCls} placeholder="name@easecity.hk" />
         </label>
         <label className="block space-y-1.5">

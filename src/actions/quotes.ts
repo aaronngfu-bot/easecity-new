@@ -222,6 +222,8 @@ export async function sendQuote(id: string) {
     const sent = await resend.emails.send({
       from: fromEmail,
       to: [quote.clientEmail],
+      // The client's reply goes to the colleague handling this quote.
+      ...(quote.issuerEmail && { replyTo: quote.issuerEmail }),
       subject,
       html,
       attachments: [
