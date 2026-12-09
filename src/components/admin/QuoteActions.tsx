@@ -1,7 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
-import { Copy, ExternalLink, FileSpreadsheet, FileText, Link2Off, Mail, Trash2, XCircle } from 'lucide-react'
+import { CheckCircle2, Copy, ExternalLink, FileSpreadsheet, FileText, Link2Off, Mail, Trash2, XCircle } from 'lucide-react'
 import { cancelQuote, deleteQuote, quoteLink, regenerateQuoteLink, sendQuote } from '@/actions/quotes'
 import { createInvoiceFrom } from '@/actions/invoices'
 import { DocActionBar, type DocAction } from '@/components/admin/DocActionBar'
@@ -50,6 +50,12 @@ export function QuoteActions({
       key: 'client', label: t.common.clientView, icon: <ExternalLink size={ic} />, tier: 'main',
       run: async () => { const { url } = await quoteLink(id); window.open(url, '_blank', 'noopener') },
     },
+    ...(variant === 'row'
+      ? [{
+          key: 'status', label: t.quoteStatus.statusMenu, icon: <CheckCircle2 size={12} />, tier: 'main' as const,
+          run: async () => { router.push(`/admin/quotes/${id}${['draft', 'sent'].includes(status) ? '?accept=1' : ''}#status`) },
+        }]
+      : []),
     ...(canInvoice
       ? [{
           key: 'invoice', label: t.quote.createInvoice, icon: <FileSpreadsheet size={ic} />, tier: 'main' as const,

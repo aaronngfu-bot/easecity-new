@@ -6,6 +6,7 @@ import { ConfirmQuoteButton } from '@/components/commerce/ConfirmQuoteButton'
 import { PdfButton } from '@/components/commerce/PdfButtons'
 import { SignedPdfUpload } from '@/components/commerce/SignedPdfUpload'
 import { splitDescription } from '@/lib/quote-description'
+import { adminT, toAdminLang } from '@/lib/admin-i18n'
 
 /**
  * Customer-facing quote document view (client): all copy follows the SITE's
@@ -89,14 +90,18 @@ export function QuoteView({
   token,
   paymentCancelled,
   receiptForQuote,
+  adminPreview = false,
 }: {
   quote: QuoteViewData
   token: string
   paymentCancelled: boolean
   receiptForQuote: { id: string; accessToken: string } | null
+  /** Signed-in staff: show the client's page with accepting / uploading off. */
+  adminPreview?: boolean
 }) {
   const { language } = useLanguage()
   const t = T[language] ?? T.en
+  const preview = adminT(toAdminLang(language)).quoteStatus
   const money = (c: number) => (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
   const fmtDate = (d: Date) =>
     d.toLocaleDateString(language === 'en' ? 'en-GB' : 'zh-HK', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -124,6 +129,15 @@ export function QuoteView({
             {quote.clientEmail && <p className="text-xs text-text-muted">{quote.clientEmail}</p>}
           </div>
         </div>
+
+        {adminPreview && (
+          <div role="note" className="mb-6 rounded-lg border border-status-warning/30 bg-status-warning/10 px-4 py-3 text-sm leading-relaxed text-status-warning">
+            {preview.previewBanner}{' '}
+            <a href={`/admin/quotes/${quote.id}${confirmable ? '?accept=1' : ''}#status`} className="font-medium underline underline-offset-2">
+              {preview.previewLink}
+            </a>
+          </div>
+        )}
 
         {/* status band */}
         {quote.status === 'paid' && (
@@ -203,7 +217,12 @@ export function QuoteView({
         </div>
 
         {/* confirm */}
-        {confirmable && (
+        {confirmable && adminPreview && (
+          <div className="mt-8 border-t border-border pt-6">
+            <PdfButton quoteId={quote.id} token={token} label={t.downloadPdf} />
+          </div>
+        )}
+        {confirmable && !adminPreview && (
           <div className="mt-8 space-y-4 border-t border-border pt-6">
             <ConfirmQuoteButton
               quoteId={quote.id}
@@ -244,7 +263,7 @@ export function QuoteView({
             )}
             <PdfButton quoteId={quote.id} token={token} label={t.pdfQuote} />
             {/* signed PDF may also arrive after confirmation (paper path) */}
-            {!quote.signedPdfUrl && (
+            {!quote.signedPdfUrl && !adminPreview && (
               <div className="border-t border-border/50 pt-4">
                 <SignedPdfUpload
                   quoteId={quote.id}

@@ -17,6 +17,7 @@ import { issuerColumns, type IssuerInput } from '@/lib/doc-issuer'
 import { recordEvent, staffActor } from '@/lib/doc-events'
 import type { Language } from '@/i18n/translations'
 import { DOCS_EMAIL_FROM, siteUrl } from '@/lib/site-url'
+import { detailToken, isSentChannel, isStaffAcceptanceMethod } from '@/lib/quote-acceptance'
 
 /**
  * Quote server actions. Admin side: create/update/send/cancel. Customer
@@ -301,7 +302,7 @@ export async function recordQuotePo(id: string, input: { poNumber: string; match
     where: { id },
     data: {
       poNumber,
-      ...(['draft', 'sent'].includes(quote.status) && { status: 'confirmed', confirmedAt: new Date() }),
+      ...(['draft', 'sent'].includes(quote.status) && { status: 'confirmed', confirmedAt: new Date(), acceptedVia: 'po' }),
     },
   })
   await prisma.invoice.updateMany({ where: { quoteId: id, poNumber: null }, data: { poNumber } })
@@ -321,6 +322,163 @@ export async function cancelQuote(id: string) {
   await recordEvent('quote', id, 'cancelled', staffActor(session), `Was ${quote.status}`)
   revalidatePath('/admin/quotes')
   return { ok: true }
+}
+
+/* ─── Status changes by staff ───────────────────────────────────────────── *
+ * For quotes handled outside the system email and the client link: handed
+ * over on WhatsApp or in person, accepted on a signed paper copy, by
+ * payment, email, message or phone. Results carry an error code (shown
+ * translated) instead of throwing — production hides thrown messages.   */
+
+export type QuoteStatusResult = { ok: true } | { ok: false; error: string }
+
+class QuoteStatusError extends Error {}
+const refuse = (code: string): never => {
+  throw new QuoteStatusError(code)
+}
+
+async function staffStatusChange(fn: (session: Awaited<ReturnType<typeof assertAdmin>>) => Promise<void>): Promise<QuoteStatusResult> {
+  try {
+    const session = await assertAdmin()
+    await fn(session)
+    return { ok: true }
+  } catch (e) {
+    if (e instanceof QuoteStatusError) return { ok: false, error: e.message }
+    console.error('[quotes] status change failed', e)
+    return { ok: false, error: 'FAILED' }
+  }
+}
+
+function revalidateQuote(id: string) {
+  revalidatePath('/admin/quotes')
+  revalidatePath(`/admin/quotes/${id}`)
+}
+
+/** Draft → Sent without the system email (WhatsApp, own email, in person).
+ *  Freezes the T&C exactly as sending by email does. */
+export async function markQuoteSent(id: string, channel: string) {
+  return staffStatusChange(async (session) => {
+    if (!isSentChannel(channel)) refuse('INVALID')
+    const quote = (await prisma.quote.findUnique({ where: { id } })) ?? refuse('NOT_FOUND')
+    if (quote.status !== 'draft') refuse('NOT_DRAFT')
+    await freezeTerms(id)
+    await prisma.quote.update({ where: { id }, data: { status: 'sent' } })
+    await recordEvent('quote', id, 'marked_sent', staffActor(session), detailToken(`ch.${channel}`))
+    revalidateQuote(id)
+  })
+}
+
+/** Records an acceptance that happened outside the client link — signed
+ *  paper copy, payment, email, message, phone. Works on an expired quote
+ *  too (a late acceptance the company agreed to). Does not create an
+ *  order: the next step is an invoice, as with a PO. */
+export async function recordQuoteAcceptance(id: string, input: {
+  via: string
+  acceptedOn?: string // YYYY-MM-DD, Hong Kong date; default today
+  acceptedBy?: string
+  note?: string
+  file?: { url: string; name: string } | null
+}) {
+  return staffStatusChange(async (session) => {
+    if (!isStaffAcceptanceMethod(input.via)) refuse('INVALID')
+    const quote = (await prisma.quote.findUnique({ where: { id } })) ?? refuse('NOT_FOUND')
+    if (!['draft', 'sent'].includes(quote.status)) refuse('NOT_OPEN')
+
+    let acceptedAt = new Date()
+    if (input.acceptedOn) {
+      const d = new Date(`${input.acceptedOn}T12:00:00+08:00`)
+      if (Number.isNaN(d.getTime())) refuse('INVALID_DATE')
+      if (d.getTime() > Date.now() + 864e5) refuse('FUTURE_DATE')
+      acceptedAt = d
+    }
+    const fileUrl = input.file?.url && /^https:\/\/[^/]+\.blob\.vercel-storage\.com\//.test(input.file.url) ? input.file.url : null
+    const acceptedBy = input.acceptedBy?.trim().slice(0, 160) || null
+    const note = input.note?.trim().slice(0, 1000) || null
+
+    await freezeTerms(id)
+    await prisma.quote.update({
+      where: { id },
+      data: {
+        status: 'confirmed',
+        confirmedAt: acceptedAt,
+        acceptedVia: input.via,
+        acceptedBy,
+        acceptanceNote: note,
+        ...(fileUrl && { acceptanceFileUrl: fileUrl, acceptanceFileName: input.file!.name.slice(0, 200) }),
+      },
+    })
+    await recordEvent('quote', id, 'accepted', staffActor(session),
+      detailToken(`via.${input.via}`, [acceptedBy, note].filter(Boolean).join(' · ')))
+    revalidateQuote(id)
+  })
+}
+
+/** Accepted → back to Sent (or Draft if it never went out), for an
+ *  acceptance recorded by mistake. Refused once anything was billed or
+ *  paid against it; unpaid orders created by the acceptance are cancelled. */
+export async function undoQuoteAcceptance(id: string, reason: string) {
+  return staffStatusChange(async (session) => {
+    const quote = (await prisma.quote.findUnique({ where: { id } })) ?? refuse('NOT_FOUND')
+    if (quote.status !== 'confirmed') refuse('NOT_ACCEPTED')
+    if (!reason.trim()) refuse('REASON_REQUIRED')
+    const invoices = await prisma.invoice.findMany({ where: { quoteId: id, status: { not: 'void' } }, select: { id: true } })
+    if (invoices.length) refuse('HAS_INVOICE')
+    const receipts = await prisma.receipt.count({ where: { quoteId: id, status: 'issued' } })
+    if (receipts) refuse('HAS_RECEIPT')
+    const orders = await prisma.order.findMany({ where: { quoteId: id }, select: { id: true, status: true } })
+    if (orders.some((o) => ['paid', 'fulfilled', 'completed'].includes(o.status))) refuse('HAS_PAID_ORDER')
+
+    const unpaid = orders.filter((o) => ['created', 'pending_payment'].includes(o.status))
+    for (const o of unpaid) {
+      await prisma.order.update({ where: { id: o.id }, data: { status: 'cancelled' } })
+      await recordEvent('order', o.id, 'status', staffActor(session), 'pending_payment → cancelled (quote acceptance undone)')
+    }
+    if (quote.stripeSessionId) {
+      await getStripe().checkout.sessions.expire(quote.stripeSessionId).catch(() => {})
+    }
+    const wasSent = await prisma.docEvent.count({ where: { docType: 'quote', docId: id, action: { in: ['sent', 'marked_sent'] } } })
+    await prisma.quote.update({
+      where: { id },
+      data: {
+        status: wasSent ? 'sent' : 'draft',
+        confirmedAt: null, acceptedVia: null, acceptedBy: null, acceptanceNote: null,
+        acceptanceFileUrl: null, acceptanceFileName: null,
+        signedAt: null, signerName: null, signaturePng: null, stripeSessionId: null,
+        ...(quote.acceptedVia === 'po' && { poNumber: null }),
+      },
+    })
+    await recordEvent('quote', id, 'acceptance_undone', staffActor(session),
+      [reason.trim().slice(0, 300), unpaid.length ? `${unpaid.length} unpaid order(s) cancelled` : null].filter(Boolean).join(' · '))
+    revalidateQuote(id)
+  })
+}
+
+/** Cancelled → open again (Sent if it had gone out, else Draft). */
+export async function reopenQuote(id: string) {
+  return staffStatusChange(async (session) => {
+    const quote = (await prisma.quote.findUnique({ where: { id } })) ?? refuse('NOT_FOUND')
+    if (quote.status !== 'cancelled') refuse('NOT_CANCELLED')
+    const wasSent = await prisma.docEvent.count({ where: { docType: 'quote', docId: id, action: { in: ['sent', 'marked_sent'] } } })
+    const expired = quote.validUntil && quote.validUntil < new Date()
+    await prisma.quote.update({
+      where: { id },
+      data: { status: wasSent ? 'sent' : 'draft', ...(expired && { validUntil: oneMonthAfter(new Date()) }) },
+    })
+    await recordEvent('quote', id, 'reopened', staffActor(session), expired ? detailToken('extended') : null)
+    revalidateQuote(id)
+  })
+}
+
+/** Expired (or about to) → valid for one more month from today. */
+export async function extendQuote(id: string) {
+  return staffStatusChange(async (session) => {
+    const quote = (await prisma.quote.findUnique({ where: { id } })) ?? refuse('NOT_FOUND')
+    if (!['draft', 'sent'].includes(quote.status)) refuse('NOT_OPEN')
+    const validUntil = oneMonthAfter(new Date())
+    await prisma.quote.update({ where: { id }, data: { validUntil } })
+    await recordEvent('quote', id, 'updated', staffActor(session), detailToken('extended', validUntil.toISOString().slice(0, 10)))
+    revalidateQuote(id)
+  })
 }
 
 /** Regenerates the client token (revokes the old link) and returns the new URL. */
@@ -355,6 +513,10 @@ export async function confirmQuote(id: string, token: string, signature?: {
   if (!quote || quote.quoteToken !== token) throw new Error('Invalid quote link')
   if (['cancelled', 'converted', 'paid'].includes(quote.status)) {
     throw new Error('Quote is no longer confirmable')
+  }
+  const viewer = await getServerSession(authOptions)
+  if (viewer?.user?.role && isAdmin(viewer.user.role)) {
+    throw new Error('Staff cannot accept in the client’s name — record the acceptance in the admin console')
   }
   const expired = quote.validUntil && quote.validUntil < new Date()
   if (expired) throw new Error('Quote has expired')
@@ -421,6 +583,8 @@ export async function confirmQuote(id: string, token: string, signature?: {
     data: {
       status: 'confirmed',
       confirmedAt: new Date(),
+      acceptedVia: 'online',
+      acceptedBy: sig?.signerName ?? null,
       ...(sig && {
         signedAt: new Date(),
         signerName: sig.signerTitle ? `${sig.signerName}（${sig.signerTitle}）` : sig.signerName,

@@ -170,6 +170,11 @@ model Quote {
   poNumber           String? // 客戶採購單編號（以 PO 接單時記錄）
   termsSnapshot      String? // JSON { en, zh }：發出／接納時凍結之條款版本
   confirmedAt     DateTime?
+  acceptedVia        String? // online | po | signed_copy | payment | email | message | verbal | other（見 lib/quote-acceptance）
+  acceptedBy         String? // 客戶方確認人（員工記錄時填寫）
+  acceptanceNote     String?
+  acceptanceFileUrl  String? // 員工上載之接納證明（已簽副本、電郵截圖等；Vercel Blob URL）
+  acceptanceFileName String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   orders          Order[]

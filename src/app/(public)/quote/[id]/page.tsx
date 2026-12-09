@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { prisma } from '@/lib/db'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
+import { isAdmin } from '@/lib/permissions'
 import { QuoteView } from '@/components/commerce/QuoteView'
 
 /**
@@ -26,11 +27,14 @@ export default async function QuotePage({
   if (!quote) notFound()
 
   // Auth: token match OR logged-in user with matching email.
+  const session = await getServerSession(authOptions)
   let authed = !!token && token === quote.quoteToken
   if (!authed) {
-    const session = await getServerSession(authOptions)
     authed = !!session?.user?.email && session.user.email === quote.clientEmail
   }
+  // Staff opening "Client view" see the page as the client does, but cannot
+  // accept or upload in the client's name.
+  const adminPreview = !!session?.user?.role && isAdmin(session.user.role)
   if (!authed) {
     return (
       <div className="mx-auto max-w-lg px-4 py-20 text-center text-sm text-text-muted">
@@ -49,6 +53,7 @@ export default async function QuotePage({
   return (
     <QuoteView
       token={token || ''}
+      adminPreview={adminPreview}
       paymentCancelled={payment === 'cancelled'}
       receiptForQuote={receiptForQuote}
       quote={{

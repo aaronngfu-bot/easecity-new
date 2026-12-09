@@ -15,7 +15,10 @@ export function ConfirmDialog({
   pending,
   onConfirm,
   onClose,
+  form,
 }: {
+  /** Body holds fields: wider, and a backdrop click does not discard them. */
+  form?: boolean
   open: boolean
   title: string
   body: React.ReactNode
@@ -27,18 +30,23 @@ export function ConfirmDialog({
 }) {
   const { t } = useAdminT()
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  // Focus once on open: callers pass inline onClose, and refocusing on every
+  // render would steal focus from fields inside the body.
   useEffect(() => {
     if (!open) return
-    confirmRef.current?.focus()
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const field = confirmRef.current?.closest('[role=dialog]')?.querySelector<HTMLElement>('[data-autofocus]')
+    ;(field ?? confirmRef.current)?.focus()
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open])
 
   if (!open || typeof document === 'undefined') return null
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center whitespace-normal bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={onClose}>
-      <div className="w-full max-w-md rounded-xl border border-border bg-bg-surface p-5 text-left shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center whitespace-normal bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={form ? undefined : onClose}>
+      <div className={`max-h-[90vh] w-full overflow-y-auto rounded-xl border border-border bg-bg-surface p-5 text-left shadow-xl ${form ? 'max-w-lg' : 'max-w-md'}`} onClick={(e) => e.stopPropagation()}>
         <p id="confirm-title" className="font-display text-lg font-semibold text-text-primary">{title}</p>
         <div className="mt-2 text-sm leading-relaxed text-text-secondary">{body}</div>
         <div className="mt-5 flex justify-end gap-2">

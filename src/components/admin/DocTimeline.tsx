@@ -26,6 +26,18 @@ const DOT: Record<string, string> = {
   cancelled: 'bg-status-danger',
   voided: 'bg-status-danger',
   link_reset: 'bg-status-warning',
+  marked_sent: 'bg-signal',
+  accepted: 'bg-status-warning',
+  acceptance_undone: 'bg-status-danger',
+  reopened: 'bg-signal',
+  restored: 'bg-signal',
+}
+
+/** "@via.email Ms Chan · note" → translated token, then the free text. */
+function detailText(detail: string, tokens: Record<string, string>): string {
+  const m = /^@([a-z_.]+)(?:\s+([\s\S]*))?$/.exec(detail)
+  if (!m) return detail
+  return [tokens[m[1]] ?? m[1], m[2]].filter(Boolean).join(' · ')
 }
 
 export function DocTimeline({ events, lang }: { events: TimelineEvent[]; lang: AdminLang }) {
@@ -48,7 +60,7 @@ export function DocTimeline({ events, lang }: { events: TimelineEvent[]; lang: A
                 {e.actorName && <> · {e.actorName}</>}
                 {e.reconstructed && <> · <span title={t.fromRecordHint}>{t.fromRecord}</span></>}
               </p>
-              {e.detail && <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">{e.detail}</p>}
+              {e.detail && <p className="mt-0.5 text-xs leading-relaxed text-text-secondary">{detailText(e.detail, t.tokens)}</p>}
             </li>
           ))}
         </ol>

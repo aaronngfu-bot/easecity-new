@@ -5,7 +5,17 @@
 
 ---
 
-## Last session: 2026-12-10 (admin user management; company logo in admin; rate-limit fail-fast)
+## Last session: 2026-12-10 (staff status changes: record acceptance, mark sent, undo, reopen; client-view preview)
+
+**Summary**: Quotes accepted outside the client link can now be recorded by staff: a "Status & acceptance" panel on the quote page records acceptance by signed copy, payment, email, message, phone or other (date, client contact, note, optional proof file to Blob; email / message / verbal flagged as outside T&C clause 2), marks a draft as sent without email (WhatsApp / own email / in person; T&C frozen), undoes a mistaken acceptance (blocked once invoiced or paid; unpaid orders from it cancelled), extends an expired quote one month, and reopens a cancelled one. New `Quote.acceptedVia / acceptedBy / acceptanceNote / acceptanceFile*` (migration `20261210020000_quote_acceptance_record`, backfilled online / po). "Client view" opened by staff is now a preview — banner, accept and upload turned off; `confirmQuote` refuses admin sessions — so nothing is recorded in the client's name. Invoices: mark as sent without email, restore a voided invoice. Quote status now follows its documents (`syncQuoteStatus`): voiding / deleting / restoring invoices and receipts moves it between accepted, invoiced and paid. Activity log translates event detail tokens (`@via.email`, `@ch.message`).
+
+**Files changed**: `src/actions/{quotes,invoices,receipts}.ts`, `src/lib/{quote-acceptance,quote-status-sync,admin-i18n}.ts`, `src/components/admin/{QuoteStatusPanel,SentChannelPicker,QuoteActions,InvoiceActions,ConfirmDialog,DocTimeline}.tsx`, `src/app/admin/quotes/[id]/page.tsx`, `src/app/api/admin/quotes/[id]/acceptance-file/route.ts`, `src/app/(public)/quote/[id]/page.tsx`, `src/components/commerce/QuoteView.tsx`, `prisma/schema.prisma` + migration.
+
+**Verified**: `tsc`, `next lint`, `next build` clean; Playwright end-to-end on disposable quotes (cleaned up, incl. Blob file): mark sent, admin preview, acceptance with proof, undo, verbal acceptance → invoice → mark sent → void (quote back to accepted) → restore (invoiced), extend expired, cancel → reopen.
+
+---
+
+## Previous session: 2026-12-10 (admin user management; company logo in admin; rate-limit fail-fast)
 
 **Summary**: Admin user management: create users (generated one-time or typed password), search and role/status filters on the list, edit name/email, set or generate a new password, "sign out everywhere", permanent delete (super admin; only accounts with no orders or logged admin actions), and a My account page (`/admin/account`) to change one's own password (current password required, rate-limited) or sign out other devices — the browser signs straight back in. Admins manage member accounts; only a super admin touches admin accounts (`canManageAccount`). Sessions now honour `User.sessionsValidAfter` (migration `20261210010000_user_sessions_valid_after`): the JWT callback re-reads status, role and revocation every 60s, so suspension, role changes and password resets reach open sessions within a minute. Admin sidebar shows the EaseCity mark (`BrandMark`) and the signed-in user with My account / Sign out. Found the Upstash Redis host no longer resolves (rate-limited requests took ~5s in production, 47s locally); `rate-limit.ts` now uses no retries, a 1.5s timeout and a 5-minute cooldown to the in-memory fallback.
 
@@ -100,6 +110,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 ---
 
 ## Recent changes log
+
+- 2026-12-10 — Staff can record quote acceptance outside the client link (signed copy, payment, email, message, phone; proof upload), mark quotes / invoices sent without email, undo acceptance, extend, reopen, restore void invoices; staff "Client view" is a read-only preview; quote status follows invoices and receipts.
 
 - 2026-12-10 — Admin user management (create, search/filter, edit profile, set/generate password, sign out everywhere, delete, My account with own password change); sessions revocable via `User.sessionsValidAfter` (60s recheck); EaseCity mark in the admin sidebar; rate limiter fails fast when Upstash is down (host found unresolvable).
 

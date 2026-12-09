@@ -10,6 +10,7 @@ import { QuoteForm } from '@/components/admin/QuoteForm'
 import { DocIssuerPanel } from '@/components/admin/DocIssuerPanel'
 import { QuotePoPanel } from '@/components/admin/QuotePoPanel'
 import { QuoteActions } from '@/components/admin/QuoteActions'
+import { QuoteStatusPanel } from '@/components/admin/QuoteStatusPanel'
 import { StatusBadge, invoiceDisplayStatus, quoteDisplayStatus, statusHint } from '@/components/admin/DocStatus'
 import { DocTimeline, withReconstructed } from '@/components/admin/DocTimeline'
 import { InfoRow, InfoSection } from '@/components/admin/InfoList'
@@ -51,13 +52,14 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
   const total = lineItemsTotal(items)
   const displayStatus = quoteDisplayStatus(quote.status, quote.validUntil)
   const createdBy = events.find((e) => e.action === 'created')?.actorName
-  const lastSent = events.find((e) => e.action === 'sent')
+  const lastSent = events.find((e) => e.action === 'sent' || e.action === 'marked_sent')
+  const acceptedByStaff = events.find((e) => e.action === 'accepted')?.actorName
   const daysLeft = quote.validUntil ? Math.ceil((quote.validUntil.getTime() - Date.now()) / 864e5) : null
   const termsLabel =
     quote.paymentTermsKind === 'custom' ? t.quoteForm.custom : quote.paymentTermsKind === 'po' ? t.quoteForm.presetPo : t.quoteForm.presetStandard
   const timeline = withReconstructed(events, [
     { action: 'created', at: quote.createdAt },
-    { action: 'confirmed', at: quote.poNumber ? null : quote.confirmedAt, detail: quote.signerName ? tq.signedOnlineBy(quote.signerName) : null },
+    { action: 'confirmed', at: quote.poNumber || (quote.acceptedVia && quote.acceptedVia !== 'online') ? null : quote.confirmedAt, detail: quote.signerName ? tq.signedOnlineBy(quote.signerName) : null },
     { action: 'po_recorded', at: quote.poNumber ? quote.confirmedAt : null, detail: quote.poNumber ? `PO ${quote.poNumber}` : null },
   ])
   const editable = ['draft', 'sent'].includes(quote.status)
@@ -79,6 +81,13 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
         </div>
         <QuoteActions id={quote.id} number={quote.number} status={quote.status} clientEmail={quote.clientEmail} variant="bar" />
       </div>
+
+      <QuoteStatusPanel
+        id={quote.id}
+        status={quote.status}
+        displayStatus={displayStatus}
+        clientUploadedSignedCopy={!!quote.signedPdfUrl}
+      />
 
       {/* Overview + activity */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
@@ -133,10 +142,23 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
             </InfoRow>
             <InfoRow label={tq.accepted}>{quote.confirmedAt ? day(quote.confirmedAt) : '—'}</InfoRow>
             <InfoRow label={tq.how}>
-              {quote.poNumber ? <>{tq.byPo} <span className="font-mono">{quote.poNumber}</span></>
-                : quote.signerName ? tq.signedOnlineBy(quote.signerName)
-                  : quote.confirmedAt ? tq.confirmedOnline : '—'}
+              {!quote.confirmedAt ? '—'
+                : quote.acceptedVia === 'po' || (!quote.acceptedVia && quote.poNumber) ? <>{tq.byPo} <span className="font-mono">{quote.poNumber}</span></>
+                  : quote.acceptedVia && quote.acceptedVia !== 'online' ? (
+                    <>
+                      {t.quoteStatus.methods[quote.acceptedVia] ?? quote.acceptedVia}
+                      {acceptedByStaff && <span className="text-text-muted"> · {t.quoteStatus.recordedBy(acceptedByStaff)}</span>}
+                    </>
+                  )
+                    : quote.signerName ? tq.signedOnlineBy(quote.signerName) : tq.confirmedOnline}
             </InfoRow>
+            {quote.acceptedBy && quote.acceptedVia !== 'online' && <InfoRow label={t.quoteStatus.acceptedByLabel}>{quote.acceptedBy}</InfoRow>}
+            {quote.acceptanceNote && <InfoRow label={t.quoteStatus.noteLabel}><span className="whitespace-pre-wrap">{quote.acceptanceNote}</span></InfoRow>}
+            {quote.acceptanceFileUrl && (
+              <InfoRow label={t.quoteStatus.proof}>
+                <a href={quote.acceptanceFileUrl} target="_blank" rel="noopener noreferrer" className="text-signal hover:underline">{quote.acceptanceFileName || 'File'}</a>
+              </InfoRow>
+            )}
             <InfoRow label={tq.signedPdf}>
               {quote.signedPdfUrl ? (
                 <a href={quote.signedPdfUrl} target="_blank" rel="noopener noreferrer" className="text-signal hover:underline">{quote.signedPdfName || 'PDF'}</a>

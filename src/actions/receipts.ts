@@ -8,6 +8,7 @@ import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { nextDocumentNumber } from '@/lib/doc-numbers'
 import { recordEvent, staffActor } from '@/lib/doc-events'
+import { syncQuoteStatus } from '@/lib/quote-status-sync'
 import { receiptEmailHtml } from '@/lib/commerce-emails'
 import { EMAIL_RE, lineItemsTotal, parseLineItems, readLineItems, type LineItem } from '@/lib/line-items'
 import type { Language } from '@/i18n/translations'
@@ -164,6 +165,13 @@ export async function createReceipt(input: {
   return { id: receipt.id, number: receipt.number }
 }
 
+/** The quote a receipt settles, directly or through its invoice. */
+async function receiptQuoteId(receipt: { quoteId: string | null; invoiceId: string | null }) {
+  if (receipt.quoteId) return receipt.quoteId
+  if (!receipt.invoiceId) return null
+  return (await prisma.invoice.findUnique({ where: { id: receipt.invoiceId }, select: { quoteId: true } }))?.quoteId ?? null
+}
+
 /** Permanently deletes a receipt. The invoice it settled goes back to "sent"
  *  so it shows as unpaid again. */
 export async function deleteReceipt(id: string) {
@@ -174,6 +182,7 @@ export async function deleteReceipt(id: string) {
   if (receipt.invoiceId) {
     await prisma.invoice.updateMany({ where: { id: receipt.invoiceId, status: 'paid' }, data: { status: 'sent' } })
   }
+  await syncQuoteStatus(await receiptQuoteId(receipt))
   revalidatePath('/admin/receipts')
   revalidatePath('/admin/invoices')
   return { ok: true }
@@ -237,6 +246,7 @@ export async function voidReceipt(id: string) {
     await recordEvent('invoice', receipt.invoiceId, 'status', staffActor(session), `Receipt ${receipt.number} voided — back to unpaid`)
   }
   await recordEvent('receipt', id, 'voided', staffActor(session), null)
+  await syncQuoteStatus(await receiptQuoteId(receipt))
   revalidatePath('/admin/receipts')
   revalidatePath(`/admin/receipts/${id}`)
   revalidatePath('/admin/invoices')

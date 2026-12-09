@@ -14,6 +14,8 @@ import { invoiceDueDays } from '@/lib/payment-terms'
 import { recordEvent, staffActor } from '@/lib/doc-events'
 import type { Language } from '@/i18n/translations'
 import { DOCS_EMAIL_FROM, siteUrl } from '@/lib/site-url'
+import { detailToken, isSentChannel } from '@/lib/quote-acceptance'
+import { syncQuoteStatus } from '@/lib/quote-status-sync'
 
 /**
  * Invoice server actions (admin). An invoice is what a client pays against
@@ -225,11 +227,44 @@ export async function sendInvoice(id: string) {
  *  explain) but is no longer payable. Prefer this to deleting a sent invoice. */
 export async function voidInvoice(id: string) {
   const session = await assertAdmin()
-  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { status: true } })
+  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { status: true, quoteId: true } })
   if (!invoice) throw new Error('Invoice not found')
   if (invoice.status === 'paid') throw new Error('A paid invoice cannot be voided — delete its receipt first')
   await prisma.invoice.update({ where: { id }, data: { status: 'void' } })
   await recordEvent('invoice', id, 'voided', staffActor(session), `Was ${invoice.status}`)
+  await syncQuoteStatus(invoice.quoteId)
+  revalidatePath('/admin/invoices')
+  revalidatePath(`/admin/invoices/${id}`)
+  return { ok: true }
+}
+
+export type InvoiceStatusResult = { ok: true } | { ok: false; error: string }
+
+/** Draft → Sent without the system email (WhatsApp, own email, by hand). */
+export async function markInvoiceSent(id: string, channel: string): Promise<InvoiceStatusResult> {
+  const session = await assertAdmin()
+  if (!isSentChannel(channel)) return { ok: false, error: 'INVALID' }
+  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { status: true } })
+  if (!invoice) return { ok: false, error: 'NOT_FOUND' }
+  if (invoice.status !== 'draft') return { ok: false, error: 'NOT_DRAFT' }
+  await prisma.invoice.update({ where: { id }, data: { status: 'sent' } })
+  await recordEvent('invoice', id, 'marked_sent', staffActor(session), detailToken(`ch.${channel}`))
+  revalidatePath('/admin/invoices')
+  revalidatePath(`/admin/invoices/${id}`)
+  return { ok: true }
+}
+
+/** Void → payable again, for an invoice voided by mistake. Back to Sent if
+ *  it had gone out, else Draft. */
+export async function restoreInvoice(id: string): Promise<InvoiceStatusResult> {
+  const session = await assertAdmin()
+  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { status: true, quoteId: true } })
+  if (!invoice) return { ok: false, error: 'NOT_FOUND' }
+  if (invoice.status !== 'void') return { ok: false, error: 'NOT_VOID' }
+  const wasSent = await prisma.docEvent.count({ where: { docType: 'invoice', docId: id, action: { in: ['sent', 'marked_sent'] } } })
+  await prisma.invoice.update({ where: { id }, data: { status: wasSent ? 'sent' : 'draft' } })
+  await recordEvent('invoice', id, 'restored', staffActor(session))
+  await syncQuoteStatus(invoice.quoteId)
   revalidatePath('/admin/invoices')
   revalidatePath(`/admin/invoices/${id}`)
   return { ok: true }
@@ -247,11 +282,12 @@ export async function invoiceLink(id: string) {
  *  (copied onto the receipt), so a receipt never loses what it covers. */
 export async function deleteInvoice(id: string) {
   await assertAdmin()
-  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { items: true } })
+  const invoice = await prisma.invoice.findUnique({ where: { id }, select: { items: true, quoteId: true } })
   if (!invoice) throw new Error('Invoice not found')
   await prisma.receipt.updateMany({ where: { invoiceId: id, items: null }, data: { items: invoice.items } })
   await prisma.receipt.updateMany({ where: { invoiceId: id }, data: { invoiceId: null } })
   await prisma.invoice.delete({ where: { id } })
+  await syncQuoteStatus(invoice.quoteId)
   revalidatePath('/admin/invoices')
   return { ok: true }
 }

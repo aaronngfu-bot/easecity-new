@@ -1,8 +1,10 @@
 'use client'
 
+import { useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Ban, Copy, FileText, Mail, Trash2 } from 'lucide-react'
-import { deleteInvoice, invoiceLink, sendInvoice, voidInvoice } from '@/actions/invoices'
+import { Ban, Copy, FileText, Mail, RotateCcw, Send, Trash2 } from 'lucide-react'
+import { deleteInvoice, invoiceLink, markInvoiceSent, restoreInvoice, sendInvoice, voidInvoice } from '@/actions/invoices'
+import { SentChannelPicker } from '@/components/admin/SentChannelPicker'
 import { DocActionBar, type DocAction } from '@/components/admin/DocActionBar'
 import { IssueReceiptButton } from '@/components/admin/IssueReceiptButton'
 import { useAdminT } from '@/components/admin/useAdminT'
@@ -26,6 +28,8 @@ export function InvoiceActions({
   const router = useRouter()
   const { t } = useAdminT()
   const c = t.confirm
+  const ti = t.invoiceStatus
+  const channel = useRef('message')
   const canSend = status !== 'void' && status !== 'paid'
   const canReceipt = !hasReceipt && status !== 'void' && status !== 'paid'
   const canVoid = status !== 'void' && status !== 'paid'
@@ -46,6 +50,28 @@ export function InvoiceActions({
       key: 'copy', label: t.common.copyLink, icon: <Copy size={ic} />, tier: 'main', inRow: true,
       run: async () => { const { url } = await invoiceLink(id); await navigator.clipboard.writeText(url); return t.common.linkCopied },
     },
+    ...(status === 'draft'
+      ? [{
+          key: 'marksent', label: ti.markSent, icon: <Send size={ic} />, tier: 'main' as const,
+          confirm: { title: ti.markSentTitle, body: <SentChannelPicker intro={ti.markSentBody} onChange={(c) => { channel.current = c }} />, label: ti.markSent },
+          run: async () => {
+            const res = await markInvoiceSent(id, channel.current)
+            if (!res.ok) throw new Error(t.quoteStatus.errors[res.error] ?? t.quoteStatus.errors.FAILED)
+            router.refresh()
+          },
+        }]
+      : []),
+    ...(status === 'void'
+      ? [{
+          key: 'restore', label: ti.restore, icon: <RotateCcw size={12} />, tier: 'minor' as const,
+          confirm: { title: ti.restoreTitle, body: ti.restoreBody, label: ti.restore },
+          run: async () => {
+            const res = await restoreInvoice(id)
+            if (!res.ok) throw new Error(t.quoteStatus.errors[res.error] ?? t.quoteStatus.errors.FAILED)
+            router.refresh()
+          },
+        }]
+      : []),
     ...(canVoid
       ? [{
           key: 'void', label: t.invoice.voidInvoice, icon: <Ban size={12} />, tier: 'minor' as const,
