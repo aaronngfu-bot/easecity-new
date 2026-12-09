@@ -93,6 +93,9 @@ export type PdfLanguage = 'en' | 'zh'
 const COPY: Record<PdfLanguage, Record<string, string>> = {
   en: {
     quotation: 'QUOTATION', quotationCjk: '',
+    invoice: 'INVOICE', invoiceNo: 'Invoice No.', dueDate: 'Due Date', billTo: 'Bill to',
+    amountDue: 'Amount Due', quotationRef: 'Quotation Ref.', inRespectOfInvoice: 'In respect of Invoice',
+    footerInvoice: 'System-issued electronic record, valid without physical seal (Cap. 553).',
     receipt: 'OFFICIAL RECEIPT', receiptCjk: '',
     quotationNo: 'Quotation No.', dateOfIssue: 'Date of Issue', validUntil: 'Valid Until',
     receiptNo: 'Receipt No.', inRespectOf: 'In respect of Quotation',
@@ -110,7 +113,7 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     titleLine: 'Title:', dateLine: 'Date:', companyLine: 'Company:',
     dateSlash: 'Date /',
     beingPaymentOf: 'Being payment of', amountReceived: 'Amount Received',
-    breakdown: 'Breakdown', issuedBy: 'Issued by',
+    issuedBy: 'Issued by',
     // Footer note lines. Only the receipt carries the 7-year retention line —
     // IRD PAM 60(C) / IRO s.51C is the payer's bookkeeping duty; a quote is
     // not a business record for the client. Cap. 553: valid without a seal.
@@ -123,6 +126,9 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
   },
   zh: {
     quotation: '報價單', quotationCjk: '',
+    invoice: '發票', invoiceNo: '發票編號', dueDate: '付款到期日', billTo: '致',
+    amountDue: '應付金額', quotationRef: '相關報價單', inRespectOfInvoice: '相關發票',
+    footerInvoice: '本發票為系統電子發出，根據《電子交易條例》無需蓋章。',
     receipt: '正式收據', receiptCjk: '',
     quotationNo: '報價單編號', dateOfIssue: '發出日期', validUntil: '有效期至',
     receiptNo: '收據編號', inRespectOf: '相關報價單',
@@ -140,7 +146,7 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     titleLine: '職銜:', dateLine: '日期:', companyLine: '公司名稱:',
     dateSlash: '日期:',
     beingPaymentOf: '款項性質', amountReceived: '已收金額',
-    breakdown: '明細', issuedBy: '發出人',
+    issuedBy: '發出人',
     footerQuoteSigned: '本文件為系統電子發出，根據《電子交易條例》無需蓋章。',
     footerQuoteBlank: '請簽署後回傳掃描本，或經網上連結確認。',
     pageOf: '第 {n} 頁，共 {t} 頁',
@@ -600,10 +606,12 @@ export interface QuoteIssuer {
 }
 
 // Items table columns (x). Description wraps inside DESC_X..DESC_X+DESC_W.
+// Figures carry no currency prefix (it is in the column headers), which
+// leaves ~50pt between the unit-price and amount figures.
 const DESC_X = 56
 const DESC_W = 252
-const QTY_R = 345
-const UNIT_R = 460
+const QTY_R = 340
+const UNIT_R = 445
 const AMOUNT_R = 541
 const ITEM_TITLE_SIZE = 10
 const ITEM_TITLE_LEAD = 14
@@ -612,14 +620,37 @@ const ITEM_DETAIL_LEAD = 11.5
 const BULLET_INDENT = 9
 const ITEMS_FLOOR = 110 // lowest row bottom before the table continues on a new page
 
-export async function buildQuotePdf(opts: BaseDoc & {
+interface SalesDocOpts extends BaseDoc {
   language?: PdfLanguage
   paymentMode?: string // 'stripe' adds the online-payment row
   issuer?: QuoteIssuer | null
   withChop?: boolean // stamp the company chop on our signature line
   chopUrlOverride?: string | null // test/preview: draw chop from this data URI instead of the SiteSetting URL
   signature?: { pngDataUri: string; signerName: string; signedAt: Date } | null
-}): Promise<Uint8Array> {
+}
+
+export function buildQuotePdf(opts: SalesDocOpts): Promise<Uint8Array> {
+  return buildSalesDocPdf('quote', opts)
+}
+
+/** Invoice: same layout as the quote, billed after delivery. No client
+ *  acceptance block and no T&C page — the terms were agreed on the quote. */
+export function buildInvoicePdf(
+  opts: Omit<SalesDocOpts, 'validUntil' | 'signature'> & {
+    dueDate?: Date | null
+    clientAddress?: string | null
+    quoteNumber?: string | null
+  },
+): Promise<Uint8Array> {
+  return buildSalesDocPdf('invoice', { ...opts, validUntil: opts.dueDate ?? null, signature: null }, opts)
+}
+
+async function buildSalesDocPdf(
+  kind: 'quote' | 'invoice',
+  opts: SalesDocOpts,
+  extra: { clientAddress?: string | null; quoteNumber?: string | null } = {},
+): Promise<Uint8Array> {
+  const invoice = kind === 'invoice'
   const { number, clientName, clientEmail, currency, items, notes, issuedAt, validUntil, signature } = opts
   const lang: PdfLanguage = opts.language === 'zh' ? 'zh' : 'en'
   const company = await getCompanyPayDetails()
@@ -636,31 +667,46 @@ export async function buildQuotePdf(opts: BaseDoc & {
   const M = 54
 
   // Everything above the items table moves with the letterhead rule.
-  const lift = await drawLetterhead(doc, page, ctx, L(lang, 'quotation'), company)
+  const lift = await drawLetterhead(doc, page, ctx, L(lang, invoice ? 'invoice' : 'quotation'), company)
 
   // Number + issue date (left column, formal doc references) — values in a
   // second column at x 190 so the labels never collide with them. Our
-  // signatory is shown once, in the signature block.
-  ctx.label(page, L(lang, 'quotationNo'), '', M, 662 + lift, 8.5)
+  // signatory is shown once, in the signature block. An invoice's due date
+  // takes the quote's "valid until" slot, and its source quote sits
+  // opposite the number (clients' accounts teams match on it).
+  ctx.label(page, L(lang, invoice ? 'invoiceNo' : 'quotationNo'), '', M, 662 + lift, 8.5)
   ctx.draw(page, number, 190, 662 + lift, 10, { bold: true })
   ctx.label(page, L(lang, 'dateOfIssue'), '', M, 642 + lift, 8.5)
   ctx.draw(page, fmtDateByLang(issuedAt, lang), 190, 642 + lift, 9.5)
   if (validUntil) {
-    ctx.label(page, L(lang, 'validUntil'), '', M, 622 + lift, 8.5)
-    ctx.draw(page, fmtDateByLang(validUntil, lang), 190, 622 + lift, 9.5)
+    ctx.label(page, L(lang, invoice ? 'dueDate' : 'validUntil'), '', M, 622 + lift, 8.5)
+    ctx.draw(page, fmtDateByLang(validUntil, lang), 190, 622 + lift, 9.5, { bold: invoice })
   }
-  partyBlock(ctx, page, 594 + lift, L(lang, 'preparedFor'), clientName, clientEmail ?? null)
+  if (invoice && extra.quoteNumber) {
+    ctx.label(page, L(lang, 'quotationRef'), '', 340, 662 + lift, 8.5)
+    ctx.draw(page, extra.quoteNumber, 430, 662 + lift, 9.5)
+  }
+  partyBlock(ctx, page, 594 + lift, L(lang, invoice ? 'billTo' : 'preparedFor'), clientName, clientEmail ?? null)
+  // An invoice may carry the client's billing address (their AP needs it);
+  // it extends the party block, so the table below moves down with it.
+  let partyExtra = 0
+  if (invoice && extra.clientAddress) {
+    const addrTop = 594 + lift - (clientEmail ? 44 : 30)
+    const end = ctx.wrap(page, extra.clientAddress, M, addrTop, 400, 9, { color: MUTED, lineHeight: 12 })
+    partyExtra = Math.max(0, 524 + lift - (end - 16))
+  }
 
   // ── Items table ─────────────────────────────────────────────────────────
   // Each row: title (ink) with qty / unit / amount on its first baseline,
   // then optional detail lines (smaller, muted, bulleted when marked).
   // Rows that would run past ITEMS_FLOOR continue on a new page under a
   // repeated header.
+  const curCode = currency.toUpperCase()
   const tableHeader = (p: import('pdf-lib').PDFPage, top: number) => {
     ctx.label(p, L(lang, 'description'), '', DESC_X, top, 8.5)
     ctx.labelRight(p, L(lang, 'qty'), '', QTY_R, top, 8.5)
-    ctx.labelRight(p, L(lang, 'unitPrice'), '', UNIT_R, top, 8.5)
-    ctx.labelRight(p, L(lang, 'amount'), '', AMOUNT_R, top, 8.5)
+    ctx.labelRight(p, `${L(lang, 'unitPrice')} (${curCode})`, '', UNIT_R, top, 8.5)
+    ctx.labelRight(p, `${L(lang, 'amount')} (${curCode})`, '', AMOUNT_R, top, 8.5)
     p.drawLine({ start: { x: M, y: top - 15 }, end: { x: 595 - M, y: top - 15 }, thickness: LINE_STRUCT, color: HAIR_DARK })
     return top - 15
   }
@@ -679,8 +725,7 @@ export async function buildQuotePdf(opts: BaseDoc & {
     return { it, titleLines, detailLines, height }
   })
 
-  const cur = currency.toUpperCase() + ' '
-  let y = tableHeader(page, 524 + lift)
+  let y = tableHeader(page, 524 + lift - partyExtra)
   rows.forEach((row, i) => {
     if (y - row.height < ITEMS_FLOOR) {
       page = doc.addPage([595, 842])
@@ -701,33 +746,44 @@ export async function buildQuotePdf(opts: BaseDoc & {
       }
     }
     ctx.draw(page, String(row.it.qty), QTY_R, firstBaseline, 10, { alignRight: QTY_R, color: MUTED })
-    ctx.draw(page, cur + money(row.it.unitPrice), UNIT_R, firstBaseline, 10, { alignRight: UNIT_R, color: MUTED })
-    ctx.draw(page, cur + money(row.it.qty * row.it.unitPrice), AMOUNT_R, firstBaseline, 10, { alignRight: AMOUNT_R })
+    ctx.draw(page, money(row.it.unitPrice), UNIT_R, firstBaseline, 10, { alignRight: UNIT_R, color: MUTED })
+    ctx.draw(page, money(row.it.qty * row.it.unitPrice), AMOUNT_R, firstBaseline, 10, { alignRight: AMOUNT_R })
     y -= row.height
     const last = i === rows.length - 1
     page.drawLine({ start: { x: M, y }, end: { x: 595 - M, y }, thickness: last ? LINE_STRUCT : LINE_HAIR, color: last ? HAIR_DARK : HAIR })
   })
 
-  // The total band plus the pinned signature block need ~y 300 of room.
-  if (y - 34 < 280) {
+  // Signature block is pinned: the quote's two-column acceptance block tops
+  // out at 264; the invoice's single issuer block is shorter (236).
+  const sigTop = invoice ? 236 : 264
+  const sigClear = sigTop + 12
+
+  // The total band plus the pinned signature block need room above sigTop.
+  if (y - 34 < sigClear + 4) {
     page = doc.addPage([595, 842])
     y = 800
   }
 
-  // ── Total (right) above payment & bank details ──────────────────────────
-  // No subtotal row: with no discount or tax line it would repeat the total.
+  // ── Total: a full-width row closing the table ───────────────────────────
+  // Label on the description column, amount on the amount column, so the
+  // pair reads as one line. No subtotal row: with no discount or tax line
+  // it would repeat the total.
   const totalCents = items.reduce((s, it) => s + it.qty * it.unitPrice, 0)
-  const bandBaseline = y - 22
-  ctx.labelRight(page, L(lang, 'total'), '', 400, bandBaseline, 9)
+  const totalBaseline = y - 22
+  ctx.draw(page, L(lang, invoice ? 'amountDue' : 'total'), DESC_X, totalBaseline, 10, { bold: true })
   {
-    const s = `${cur}${money(totalCents)}`
+    const s = `${curCode} ${money(totalCents)}`
     const w = ctx.helvBold.widthOfTextAtSize(s, 13)
-    page.drawText(s, { x: AMOUNT_R - w, y: bandBaseline, size: 13, font: ctx.helvBold, color: INK })
+    page.drawText(s, { x: AMOUNT_R - w, y: totalBaseline, size: 13, font: ctx.helvBold, color: INK })
   }
+  page.drawLine({ start: { x: M, y: totalBaseline - 11 }, end: { x: 595 - M, y: totalBaseline - 11 }, thickness: LINE_HAIR, color: HAIR })
+  const afterTotal = totalBaseline - 36
 
-  // Payment block: heading on the total's baseline, payment terms across the
-  // full width, then a two-column grid — bank transfer details left, other
-  // ways to pay right. Every value is optional except the terms.
+  // Payment block: bottom-aligned just above the signature block, so the
+  // notes (if any) follow the total and the bank details sit where the
+  // client looks when paying. Payment terms span the full width (quotes
+  // only — an invoice states its due date at the top), then a two-column
+  // grid: bank transfer details left, other ways to pay right.
   const PAY_LINE_H = 11.5
   const PAY_ROW_GAP = 3
   const LEFT_VX = 130
@@ -750,11 +806,13 @@ export async function buildQuotePdf(opts: BaseDoc & {
   const paymentBlock = (p: import('pdf-lib').PDFPage | null, labelY: number) => {
     if (p) ctx.label(p, L(lang, 'paymentBankDetails'), '', M, labelY, 9, INK)
     let by = labelY - 18
-    if (p) {
-      ctx.label(p, L(lang, 'paymentTerms'), '', M, by, 8.5)
-      ctx.wrap(p, company.paymentTerms, LEFT_VX, by, AMOUNT_R - LEFT_VX, 9, { lineHeight: PAY_LINE_H })
+    if (!invoice) {
+      if (p) {
+        ctx.label(p, L(lang, 'paymentTerms'), '', M, by, 8.5)
+        ctx.wrap(p, company.paymentTerms, LEFT_VX, by, AMOUNT_R - LEFT_VX, 9, { lineHeight: PAY_LINE_H })
+      }
+      by -= lines(company.paymentTerms, AMOUNT_R - LEFT_VX) * PAY_LINE_H + PAY_ROW_GAP
     }
-    by -= lines(company.paymentTerms, AMOUNT_R - LEFT_VX) * PAY_LINE_H + PAY_ROW_GAP
     for (let r = 0; r < Math.max(payLeft.length, payRight.length); r++) {
       const left = payLeft[r]
       const right = payRight[r]
@@ -771,19 +829,21 @@ export async function buildQuotePdf(opts: BaseDoc & {
     }
     return by
   }
-  // Last row must stay 12pt+ clear of the pinned signature block (top rule 264).
-  const paymentFits = paymentBlock(null, bandBaseline) + PAY_LINE_H + PAY_ROW_GAP >= 276
+  // Height from the heading baseline down to the last row's baseline.
+  const payHeight = 0 - (paymentBlock(null, 0) + PAY_LINE_H + PAY_ROW_GAP)
+  const payLabelY = sigClear + 4 + payHeight
+  const paymentFits = payLabelY <= afterTotal
   const paymentOnPage2 = !paymentFits
-  y = paymentFits ? Math.min(paymentBlock(page, bandBaseline), bandBaseline - 30) - 8 : bandBaseline - 30
+  if (paymentFits) paymentBlock(page, payLabelY)
 
-  // Notes — on this page when they end above the signature block, otherwise
-  // on the T&C page. Budgeted with measureLines BEFORE drawing.
+  // Notes — between the total and the payment block when they fit,
+  // otherwise on the next page. Budgeted with measureLines BEFORE drawing.
+  const noteFloor = paymentFits ? payLabelY + 18 : sigClear
   const noteH = notes ? 16 + ctx.measureLines(notes, 595 - M * 2, 9.5) * 14.7 : 0
-  const notesFit = !notes || y - noteH >= 276
+  const notesFit = !notes || afterTotal - noteH >= noteFloor
   if (notes && notesFit) {
-    ctx.label(page, L(lang, 'notes'), '', M, y, 8.5)
-    y -= 16
-    y = ctx.wrap(page, notes, M, y, 595 - M * 2, 9.5, { lineHeight: 14.7 })
+    ctx.label(page, L(lang, 'notes'), '', M, afterTotal, 8.5)
+    ctx.wrap(page, notes, M, afterTotal - 16, 595 - M * 2, 9.5, { lineHeight: 14.7 })
   }
 
   // ── Approval & signature block ──────────────────────────────────────────
@@ -793,8 +853,40 @@ export async function buildQuotePdf(opts: BaseDoc & {
   // BOTH columns share the same four rows under the line — the person who
   // requests the quote is often NOT the person who signs, so identity is
   // recorded explicitly: Name / Title / Date / Company.
-  const sigTop = 264
-  {
+  const chopUrl = opts.chopUrlOverride ?? company.companyChopUrl
+  const issuerSignature = issuer.signatureUrl ? await embedImage(doc, issuer.signatureUrl) : null
+  const fieldLine = (label: string, value: string | null, x: number, lineEndX: number, fy: number, bold = false) => {
+    // "Label: value" with a hairline filler when the value is blank. All
+    // fill-in lines in a column end at the same x; the line sits just below
+    // the baseline like a form field on paper.
+    ctx.draw(page, label, x, fy, 8, { color: MUTED })
+    const startX = x + ctx.textWidth(label, 8) + 4
+    if (value) {
+      ctx.draw(page, value, startX, fy, 9, { bold })
+    } else {
+      page.drawLine({ start: { x: startX, y: fy - 3 }, end: { x: lineEndX, y: fy - 3 }, thickness: LINE_FILL, color: HAIR })
+    }
+  }
+
+  if (invoice) {
+    // Invoice: our authorisation only, right column. The company is named in
+    // the heading, and the issue date is at the top — no Date/Company rows.
+    let sy = sigTop
+    page.drawLine({ start: { x: 340, y: sy }, end: { x: 541, y: sy }, thickness: LINE_HAIR, color: HAIR })
+    sy -= 22
+    ctx.label(page, L(lang, 'onBehalf'), '', 340, sy, 9)
+    ctx.draw(page, company.companyName, 340, sy - 14, 9)
+    const ruleY = sy - 24 - 46
+    if (issuerSignature) {
+      const scale = Math.min(150 / issuerSignature.width, 40 / issuerSignature.height)
+      page.drawImage(issuerSignature, { x: 340, y: ruleY + 2, width: issuerSignature.width * scale, height: issuerSignature.height * scale })
+    }
+    page.drawLine({ start: { x: 340, y: ruleY }, end: { x: 541, y: ruleY }, thickness: LINE_STRUCT, color: HAIR_DARK })
+    ctx.label(page, L(lang, 'authorisedSignature'), '', 340, ruleY - 13, 7.5)
+    fieldLine(L(lang, 'nameLine'), issuer.name, 340, 541, ruleY - 30, true)
+    fieldLine(L(lang, 'titleLine'), issuer.title, 340, 541, ruleY - 45)
+    if (opts.withChop && chopUrl) await drawCompanyChop(doc, page, chopUrl, 541 - 42, ruleY + 10)
+  } else {
     let sy = sigTop
     page.drawLine({ start: { x: M, y: sy }, end: { x: 595 - M, y: sy }, thickness: LINE_HAIR, color: HAIR })
     sy -= 22
@@ -813,12 +905,9 @@ export async function buildQuotePdf(opts: BaseDoc & {
         ctx.draw(page, '[signature]', M, ruleY - 24, 11, { color: MUTED })
       }
     }
-    if (issuer.signatureUrl) {
-      const img = await embedImage(doc, issuer.signatureUrl)
-      if (img) {
-        const scale = Math.min(150 / img.width, 46 / img.height)
-        page.drawImage(img, { x: 340, y: ruleY + 2, width: img.width * scale, height: img.height * scale })
-      }
+    if (issuerSignature) {
+      const scale = Math.min(150 / issuerSignature.width, 46 / issuerSignature.height)
+      page.drawImage(issuerSignature, { x: 340, y: ruleY + 2, width: issuerSignature.width * scale, height: issuerSignature.height * scale })
     }
 
     page.drawLine({ start: { x: M, y: ruleY }, end: { x: M + 216, y: ruleY }, thickness: LINE_STRUCT, color: HAIR_DARK })
@@ -830,19 +919,6 @@ export async function buildQuotePdf(opts: BaseDoc & {
     const titleY = nameY - 15
     const dateY = titleY - 15
     const companyY = dateY - 15
-
-    // "Label: value" with a hairline filler when the value is blank. All four
-    // fill-in lines end at the same x; the line sits just below the baseline
-    // like a form field on paper.
-    const fieldLine = (label: string, value: string | null, x: number, lineEndX: number, fy: number, bold = false) => {
-      ctx.draw(page, label, x, fy, 8, { color: MUTED })
-      const startX = x + ctx.textWidth(label, 8) + 4
-      if (value) {
-        ctx.draw(page, value, startX, fy, 9, { bold })
-      } else {
-        page.drawLine({ start: { x: startX, y: fy - 3 }, end: { x: lineEndX, y: fy - 3 }, thickness: LINE_FILL, color: HAIR })
-      }
-    }
 
     if (signature) {
       fieldLine(L(lang, 'nameLine'), signature.signerName, M, M + 216, nameY, true)
@@ -870,7 +946,6 @@ export async function buildQuotePdf(opts: BaseDoc & {
 
     // Company chop over the right end of our signature line, overlapping it
     // the way a paper copy is stamped — clear of most of the signature image.
-    const chopUrl = opts.chopUrlOverride ?? company.companyChopUrl
     if (opts.withChop && chopUrl) {
       await drawCompanyChop(doc, page, chopUrl, 541 - 42, ruleY + 10)
     }
@@ -880,7 +955,7 @@ export async function buildQuotePdf(opts: BaseDoc & {
   // One continuous flow — the T&C start directly under whatever overflowed,
   // and only spill onto another page if they genuinely run out of room.
   // Admin-configured T&C wins; otherwise the default for the doc language.
-  const terms = company.termsAndConditions || (lang === 'zh' ? DEFAULT_TERMS_ZH : DEFAULT_TERMS_EN)
+  const terms = invoice ? null : company.termsAndConditions || (lang === 'zh' ? DEFAULT_TERMS_ZH : DEFAULT_TERMS_EN)
   if (paymentOnPage2 || !notesFit || terms) {
     const p2 = doc.addPage([595, 842])
     let ty = 790
@@ -893,7 +968,10 @@ export async function buildQuotePdf(opts: BaseDoc & {
     if (terms) drawTerms(doc, ctx, lang, p2, ty, terms)
   }
 
-  drawFooters(doc, ctx, lang, number, signature ? L(lang, 'footerQuoteSigned') : L(lang, 'footerQuoteBlank'))
+  drawFooters(
+    doc, ctx, lang, number,
+    L(lang, invoice ? 'footerInvoice' : signature ? 'footerQuoteSigned' : 'footerQuoteBlank'),
+  )
 
   // Browser-tab/file title = document number only
   doc.setTitle(number)
@@ -921,11 +999,12 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   source: string
   paymentMethod?: ReceiptPaymentMethod | null
   quoteNumber?: string | null
+  invoiceNumber?: string | null // shown instead of the quote: the invoice is what was paid
   language?: 'en' | 'zh' | 'zh-CN'
   withChop?: boolean // draw the scanned company chop beside the issued-by block
   chopUrlOverride?: string | null // test/preview: draw chop from this data URI instead of the SiteSetting URL
 }): Promise<Uint8Array> {
-  const { number, clientName, clientEmail, currency, items, issuedAt, source, quoteNumber, paymentMethod } = opts
+  const { number, clientName, clientEmail, currency, items, issuedAt, source, quoteNumber, invoiceNumber, paymentMethod } = opts
   const lang: PdfLanguage = opts.language === 'zh' || opts.language === 'zh-CN' ? 'zh' : 'en'
   const totalCents = items.reduce((s, it) => s + it.qty * it.unitPrice, 0)
 
@@ -941,23 +1020,16 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   ctx.draw(page, number, 190, 662 + lift, 10, { bold: true })
   ctx.label(page, L(lang, 'dateOfIssue'), '', M, 642 + lift, 8.5)
   ctx.draw(page, fmtDateByLang(issuedAt, lang), 190, 642 + lift, 9.5)
-  if (quoteNumber) {
-    ctx.label(page, L(lang, 'inRespectOf'), '', M, 622 + lift, 8.5)
-    ctx.draw(page, quoteNumber, 190, 622 + lift, 9.5)
+  if (invoiceNumber || quoteNumber) {
+    ctx.label(page, L(lang, invoiceNumber ? 'inRespectOfInvoice' : 'inRespectOf'), '', M, 622 + lift, 8.5)
+    ctx.draw(page, (invoiceNumber || quoteNumber)!, 190, 622 + lift, 9.5)
   }
 
   partyBlock(ctx, page, 594 + lift, L(lang, 'receivedFrom'), clientName, clientEmail ?? null)
   page.drawLine({ start: { x: M, y: 546 + lift }, end: { x: 595 - M, y: 546 + lift }, thickness: LINE_HAIR, color: HAIR })
 
-  // Being payment of — formal receipt wording
+  // Amount block first — plain bordered box (prints clean in mono)
   let y = 520 + lift
-  ctx.label(page, L(lang, 'beingPaymentOf'), '', M, y, 9)
-  y -= 18
-  const desc = items.map((it) => descriptionTitle(it.description)).join('; ')
-  y = ctx.wrap(page, desc, M, y, 595 - M * 2, 10.5) - 8
-
-  // Amount block — plain bordered box (prints clean in mono), dark key line
-  y -= 10
   page.drawRectangle({ x: M, y: y - 74, width: 595 - M * 2, height: 80, borderColor: HAIR_DARK, borderWidth: 1 })
   ctx.label(page, L(lang, 'amountReceived'), '', M + 16, y - 14, 9)
   {
@@ -973,18 +1045,19 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   }
   y -= 100
 
-  // Itemised listing (small, secondary — the "being payment of" above is the legal line)
-  ctx.label(page, L(lang, 'breakdown'), '', M, y, 8.5)
-  ctx.labelRight(page, L(lang, 'amount'), '', 541, y, 8.5)
+  // "Being payment of" — the formal receipt wording heads the one itemised
+  // list; the currency is stated once, in the amount column header.
+  const cur = currency.toUpperCase()
+  ctx.label(page, L(lang, 'beingPaymentOf'), '', M, y, 8.5)
+  ctx.labelRight(page, `${L(lang, 'amount')} (${cur})`, '', 541, y, 8.5)
   y -= 6
   page.drawLine({ start: { x: M, y }, end: { x: 595 - M, y }, thickness: LINE_STRUCT, color: HAIR_DARK })
   y -= 18
-  const bCur = currency.toUpperCase() + ' '
   for (const it of items) {
     const title = descriptionTitle(it.description)
     ctx.wrap(page, title, M + 2, y, 330, 9.5)
-    ctx.draw(page, `${it.qty} × ${bCur}${money(it.unitPrice)}`, 460, y, 9.5, { alignRight: 460 })
-    ctx.draw(page, bCur + money(it.qty * it.unitPrice), 541, y, 9.5, { alignRight: 541 })
+    ctx.draw(page, `${it.qty} × ${money(it.unitPrice)}`, 440, y, 9.5, { alignRight: 440, color: MUTED })
+    ctx.draw(page, money(it.qty * it.unitPrice), 541, y, 9.5, { alignRight: 541 })
     // Pitch grows with wrapped line count so rows never overlap
     const n = ctx.measureLines(title, 330, 9.5)
     y -= (n - 1) * 14.7 + 17
@@ -993,7 +1066,7 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   // Receipt does not need a signature block, but a formal issued-by line adds authority
   const issued = Math.min(y - 30, 300)
   ctx.label(page, L(lang, 'issuedBy'), '', M, issued, 8.5)
-  ctx.draw(page, 'EaseCity Technologies Limited', M, issued - 16, 10, { bold: true })
+  ctx.draw(page, company.companyName, M, issued - 16, 10, { bold: true })
   ctx.draw(page, L(lang, 'authorisedRep'), M, issued - 30, 8.5, { color: MUTED })
 
   // Chop version (gov/edu procurement): scanned real chop over the issued-by

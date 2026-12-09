@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
+import Link from 'next/link'
 import { ReceiptRowActions } from '@/components/admin/ReceiptRowActions'
 
 /**
@@ -26,12 +27,20 @@ export default async function AdminReceiptsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <p className="label-mono mb-2 text-signal">ADMIN.RECEIPTS</p>
-        <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Receipts</h1>
-        <p className="mt-1 text-sm text-text-secondary">
-          {receipts.length} issued · Stripe payments are receipted automatically
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="label-mono mb-2 text-signal">ADMIN.RECEIPTS</p>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Receipts</h1>
+          <p className="mt-1 text-sm text-text-secondary">
+            {receipts.length} issued · Stripe payments are receipted automatically; invoices get theirs from the invoice row
+          </p>
+        </div>
+        <Link
+          href="/admin/receipts/new"
+          className="rounded-lg border border-signal/40 bg-signal/15 px-4 py-2 text-sm font-medium text-signal transition-colors hover:bg-signal/25"
+        >
+          + New receipt
+        </Link>
       </div>
 
       <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
@@ -50,7 +59,9 @@ export default async function AdminReceiptsPage() {
             <tbody className="divide-y divide-border">
               {receipts.map((r) => (
                 <tr key={r.id} className="transition-colors hover:bg-bg-void/60">
-                  <td className="px-5 py-4 font-mono text-xs text-text-primary">{r.number}</td>
+                  <td className="px-5 py-4 font-mono text-xs text-text-primary">
+                    <Link href={`/admin/receipts/${r.id}`} className="hover:text-signal">{r.number}</Link>
+                  </td>
                   <td className="px-5 py-4">
                     <p className="text-sm text-text-primary">{r.clientName}</p>
                     <p className="text-xs text-text-muted">{r.clientEmail || '—'}</p>
@@ -74,7 +85,7 @@ export default async function AdminReceiptsPage() {
         </div>
         {receipts.length === 0 && (
           <div className="p-8 text-center text-sm text-text-muted">
-            No receipts yet — paid quotes (online or offline) generate them
+            No receipts yet — issue one from a paid invoice, or create one here
           </div>
         )}
       </div>

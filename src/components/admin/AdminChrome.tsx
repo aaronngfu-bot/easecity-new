@@ -7,8 +7,9 @@ import { SkipLink } from '@/components/a11y/SkipLink'
 const NAV = [
   { href: '/admin', key: 'dashboard' as const, icon: '◉' },
   { href: '/admin/users', key: 'users' as const, icon: '◎' },
-  { href: '/admin/orders', key: 'orders' as const, icon: '◈' },
   { href: '/admin/quotes', key: 'quotes' as const, icon: '◈' },
+  { href: '/admin/orders', key: 'orders' as const, icon: '◈' },
+  { href: '/admin/invoices', key: 'invoices' as const, icon: '◈' },
   { href: '/admin/receipts', key: 'receipts' as const, icon: '◈' },
   { href: '/admin/support', key: 'support' as const, icon: '☎' },
   { href: '/admin/contacts', key: 'contacts' as const, icon: '◇' },

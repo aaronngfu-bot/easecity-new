@@ -60,7 +60,7 @@ const DEFAULTS: CompanyPayDetails = {
  *  Drafted for a Hong Kong company; have a HK solicitor review before relying
  *  on it (Cap. 71 reasonableness applies to clauses 11–12). */
 export const DEFAULT_TERMS_EN = `1. Validity
-Valid until the "Valid Until" date shown, or 30 days from issue if none is shown. After that, prices, scope and availability must be reconfirmed in writing. We may correct any typographical, clerical or calculation error.
+Valid until the "Valid Until" date shown, or one month from issue if none is shown. After that, prices, scope and availability must be reconfirmed in writing. We may correct any typographical, clerical or calculation error.
 
 2. Acceptance and Entire Agreement
 The Client accepts this quotation by signing it (by hand or electronically), confirming it online, or paying any amount under it. Electronic signatures and records are valid under the Electronic Transactions Ordinance (Cap. 553). Once accepted, this quotation and these terms are the entire agreement between EaseCity Technologies Limited ("we") and the Client, superseding prior discussions and any terms in the Client's purchase order or similar document. Variations must be agreed in writing by both parties.
@@ -121,7 +121,7 @@ We are not liable for delay or failure caused by events beyond our reasonable co
 Hong Kong law governs this agreement; the Hong Kong courts have exclusive jurisdiction. No third party may enforce any term under the Contracts (Rights of Third Parties) Ordinance (Cap. 623). An invalid provision does not affect the rest; no delay in exercising a right is a waiver. The English version prevails over any Chinese version.`
 
 export const DEFAULT_TERMS_ZH = `1. 有效期
-本報價單有效至所列「有效期至」日期；如未列明，則為發出日期起 30 天。逾期後，價格、工作範圍及檔期須經本公司書面重新確認。本公司可更正本報價單內任何打字、文書或計算錯誤。
+本報價單有效至所列「有效期至」日期；如未列明，則為發出日期起一個月。逾期後，價格、工作範圍及檔期須經本公司書面重新確認。本公司可更正本報價單內任何打字、文書或計算錯誤。
 
 2. 接納及完整協議
 客戶以親筆或電子方式簽署、經網上確認，或支付本報價單下任何款項，即視為接納本報價單。電子簽署及電子紀錄根據《電子交易條例》（第 553 章）具法律效力。一經接納，本報價單連同本條款即構成 EaseCity Technologies Limited（「本公司」）與客戶之完整協議，並取代此前一切討論。客戶採購單或類似文件所載之條款，除經本公司書面同意外，概不適用。任何修改須以書面作出並經雙方同意。

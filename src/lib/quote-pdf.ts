@@ -1,5 +1,6 @@
 import type { Quote } from '@prisma/client'
 import { buildQuotePdf, type PdfLanguage } from '@/lib/pdf-docs'
+import { oneMonthAfter } from '@/lib/dates'
 
 /**
  * Builds the PDF for a stored quote — one place for the route handler and
@@ -22,7 +23,7 @@ export function quotePdfFromRecord(
     items: JSON.parse(quote.items),
     notes: quote.notes,
     issuedAt: quote.createdAt,
-    validUntil: quote.validUntil,
+    validUntil: quote.validUntil ?? oneMonthAfter(quote.createdAt),
     language: opts.language,
     paymentMode: quote.paymentMode,
     withChop: opts.withChop ?? quote.issuerChop,

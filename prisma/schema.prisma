@@ -170,11 +170,41 @@ model Quote {
 }
 
 // 收據：Stripe 付款自動出（source=stripe）或線下收款後手動出（source=manual）。
+/// 發票：客戶不簽報價單時，完工後發出，客戶據此付款；收款後再發收據。
+model Invoice {
+  id                 String    @id @default(cuid())
+  number             String    @unique // EC-INV-YYMM-XXXX（見 doc-numbers）
+  quoteId            String? // 來源報價（可空）
+  orderId            String? // 來源訂單（可空）
+  clientName         String
+  clientEmail        String?
+  clientAddress      String?
+  language           String    @default("en")
+  currency           String    @default("hkd")
+  items              String // JSON: [{ description, qty, unitPrice }]
+  notes              String?
+  issuedAt           DateTime  @default(now())
+  dueDate            DateTime?
+  status             String    @default("draft") // draft|sent|paid|void
+  paymentMode        String    @default("none") // none | stripe（顯示網上付款列）
+  accessToken        String    @unique // 客戶端 PDF 連結 token
+  issuerName         String?
+  issuerEmail        String?
+  issuerTitle        String?
+  issuerSignatureUrl String?
+  issuerSignedAt     DateTime?
+  issuerChop         Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
 model Receipt {
   id          String   @id @default(cuid())
-  number      String   @unique // EC-REC-2026-XXXX
+  number      String   @unique // EC-REC-YYMM-XXXX（舊單為 EC-REC-2026-XXXX）
   orderId     String?  @unique
   quoteId     String? // 線下收款時可直接掛報價
+  invoiceId   String? // 由發票收款
+  items       String? // JSON 明細；獨立收據或覆寫來源明細
   clientName  String
   clientEmail String?
   amount      Int // smallest currency unit

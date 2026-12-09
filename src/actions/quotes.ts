@@ -10,6 +10,8 @@ import { getStripe } from '@/lib/stripe'
 import { nextDocumentNumber } from '@/lib/doc-numbers'
 import { quoteEmailHtml } from '@/lib/commerce-emails'
 import { descriptionTitle } from '@/lib/quote-description'
+import { oneMonthAfter } from '@/lib/dates'
+import { issuerColumns, type IssuerInput } from '@/lib/doc-issuer'
 import type { Language } from '@/i18n/translations'
 
 /**
@@ -90,7 +92,7 @@ export async function createQuote(input: {
       currency: (input.currency || 'hkd').toLowerCase().slice(0, 8),
       items: JSON.stringify(items),
       notes: input.notes?.slice(0, 4000) || null,
-      validUntil: input.validUntil ? new Date(input.validUntil) : null,
+      validUntil: input.validUntil ? new Date(input.validUntil) : oneMonthAfter(new Date()),
       paymentMode: input.paymentMode === 'stripe' ? 'stripe' : 'none',
       sessionId: input.sessionId || null,
       quoteToken: randomBytes(24).toString('base64url'),
@@ -135,47 +137,28 @@ export async function updateQuote(id: string, input: {
 }
 
 /** Our signatory on the PDF. Editable at any status: countersigning after
- *  the client has signed is the normal order of events. The signature image
- *  must live on our Blob store — the PDF builder fetches it server-side. */
-export async function updateQuoteIssuer(id: string, input: {
-  name: string
-  email: string
-  title: string
-  signatureUrl: string | null
-  chop: boolean
-}) {
+ *  the client has signed is the normal order of events. */
+export async function updateQuoteIssuer(id: string, input: IssuerInput) {
   await assertAdmin()
   const existing = await prisma.quote.findUnique({ where: { id } })
   if (!existing) throw new Error('Quote not found')
-
-  const email = input.email.trim()
-  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Invalid email')
-  const signatureUrl = input.signatureUrl?.trim() || null
-  if (signatureUrl) {
-    let host = ''
-    try {
-      const u = new URL(signatureUrl)
-      host = u.protocol === 'https:' ? u.hostname : ''
-    } catch { /* invalid */ }
-    if (!host.endsWith('.public.blob.vercel-storage.com')) throw new Error('Signature must be uploaded here')
-  }
-
-  await prisma.quote.update({
-    where: { id },
-    data: {
-      issuerName: input.name.trim().slice(0, 120) || null,
-      issuerEmail: email.slice(0, 255) || null,
-      issuerTitle: input.title.trim().slice(0, 120) || null,
-      issuerSignatureUrl: signatureUrl,
-      issuerSignedAt: !signatureUrl
-        ? null
-        : signatureUrl === existing.issuerSignatureUrl
-          ? existing.issuerSignedAt
-          : new Date(),
-      issuerChop: !!input.chop,
-    },
-  })
+  await prisma.quote.update({ where: { id }, data: issuerColumns(input, existing) })
   revalidatePath(`/admin/quotes/${id}`)
+  return { ok: true }
+}
+
+/** Permanently deletes a quote. Orders and invoices made from it stay and
+ *  simply lose the link; receipts keep their own copy of what was paid. */
+export async function deleteQuote(id: string) {
+  await assertAdmin()
+  const quote = await prisma.quote.findUnique({ where: { id }, select: { items: true } })
+  if (!quote) throw new Error('Quote not found')
+  await prisma.order.updateMany({ where: { quoteId: id }, data: { quoteId: null } })
+  await prisma.invoice.updateMany({ where: { quoteId: id }, data: { quoteId: null } })
+  await prisma.receipt.updateMany({ where: { quoteId: id, items: null, invoiceId: null }, data: { items: quote.items } })
+  await prisma.receipt.updateMany({ where: { quoteId: id }, data: { quoteId: null } })
+  await prisma.quote.delete({ where: { id } })
+  revalidatePath('/admin/quotes')
   return { ok: true }
 }
 

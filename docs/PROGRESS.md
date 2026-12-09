@@ -174,15 +174,13 @@ See `docs/WEB_TEAM_TASKS.md`.
 
 ## Recent changes log
 
+- 2026-12-09 — Invoices + full document lifecycle in admin: `Invoice` model (migration `20261209150000_invoices`), invoice list / new / detail with signatory panel and PDF; create + delete for quotes, orders, invoices and receipts; receipts issue from an invoice or standalone. Document numbers now `EC-<KIND>-<YYMM>-<4 random>` (not a running count). PDF: total is a full-width row, bank details bottom-aligned above the signature block, currency stated once in column headers, receipt items listed once; quotes valid one month after issue by default.
+
 - 2026-12-09 — Quote PDF follow-up (deployed from `main`): letterhead rule follows the contact row so a hidden address closes the gap and page 1 lifts with it; "Prepared by" block and payment-reference row removed as duplicates; signatory email becomes the quote email's reply-to; quote PDF route framable same-origin for the admin preview.
 
 - 2026-12-09 — Quotation PDF: T&C rewritten (19 clauses, EN + 繁中) and set as two-column fine print that auto-fits one page; payment block moved beside the total on page 1 (quote now 2 pages, was 3); lucide contact icons centred on cap height; duplicate subtotal and footer contact row removed; page numbers added. CJK font converted to TrueType (fixes wrong glyphs in MuPDF viewers; PDFs ~5 MB → 30–120 KB); public contact email now `info@easecity.hk`. Then: per-quote online PDF editor (signatory, signature image, company chop, live preview), `Quote.issuer*` columns, multi-line item descriptions, FPS / reference payment rows, hideable address; settings save bug for contact + chop fixed.
 - 2026-08-31 — Cleared a corrupted `.next` (stale dev server was 404ing the `/ec-share` CSS chunk, so the page rendered fully unstyled); capped the `/ec-share` hero's `min-height` so it no longer over-stretches with empty space on tall monitors (2560×1440 measured; excess gap gone).
-- 2026-08-27 — `servicesCaseEcShare` split out from `ecShareHero`; hero plate `sizes` fixed and exact upload dimensions added to its admin-visible `shape` text; rounded corners added to the `/ec-share` hero plate and scene mosaic (services case cards already had them; services' full-width hero band deliberately left square).
-- 2026-08-27 — Product loop animations (news/game/social/youtube/gallery) redesigned bolder; monitor-mirror screen now glued to its bezel during grid re-flow; disconnecting a device no longer touches its own screen, only the monitor's copy; blog card entrance no longer slides in from the side; `/ec-share`'s "one desk, eight live screens" scene split into its own image slot instead of reusing the hero photo.
-- 2026-08-27 — Registration Turnstile fixed across language switches; homepage blog skeleton matches real cards; first pass of five homepage product loop animations and device-disconnect interaction (superseded above).
-- 2026-08-25 — Eight `/ec-share` + `/services` passes, seven harbour vessel/slosh tuning passes and the hero copy fade. Detail in [progress-archive/2026-08.md](progress-archive/2026-08.md).
-- 2026-08-24 — Site motion pass, skyline PNG restores, Impeccable audit / harden / optimize. Same archive.
+- 2026-08-24 to 2026-08-27 — earlier site passes archived in [progress-archive/2026-08.md](progress-archive/2026-08.md).
 
 ---
 

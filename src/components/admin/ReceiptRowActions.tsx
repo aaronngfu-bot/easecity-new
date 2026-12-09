@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { emailReceipt } from '@/actions/receipts'
+import { DeleteDocButton } from '@/components/admin/DocActions'
 
 /** Per-row receipt actions: PDF, email the link to the client. */
 export function ReceiptRowActions({ id, clientEmail }: { id: string; clientEmail: string | null }) {
@@ -22,7 +23,7 @@ export function ReceiptRowActions({ id, clientEmail }: { id: string; clientEmail
     })
 
   return (
-    <div className="flex items-center justify-end gap-2 text-xs">
+    <div className="flex items-center justify-end gap-3 text-xs">
       {message && <span className="mr-1 text-text-muted">{message}</span>}
       <a
         href={`/api/receipt/${id}/pdf`}
@@ -42,6 +43,7 @@ export function ReceiptRowActions({ id, clientEmail }: { id: string; clientEmail
           Email
         </button>
       )}
+      <DeleteDocButton kind="receipt" id={id} />
     </div>
   )
 }

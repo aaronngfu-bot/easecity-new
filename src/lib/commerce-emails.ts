@@ -147,6 +147,57 @@ export function receiptEmailHtml(opts: {
   return { subject, html }
 }
 
+export function invoiceEmailHtml(opts: {
+  invoiceUrl: string
+  language: Language
+  number: string
+  clientName: string
+  total: string
+  currency: string
+  dueDate: string | null
+}): { subject: string; html: string } {
+  const { invoiceUrl, language, number, clientName, total, currency, dueDate } = opts
+  const zh = language !== 'en'
+  const cn = language === 'zh-CN'
+  const subject = zh ? `${cn ? '发票' : '發票'} ${number} — EaseCity` : `Invoice ${number} — EaseCity`
+  const heading = cn ? '发票' : zh ? '發票' : 'Invoice'
+  const body = zh
+    ? (cn
+      ? `${escapeHtml(clientName)} 您好，<br/><br/>附上本次服务的发票（PDF）。付款资料已列于发票上。`
+      : `${escapeHtml(clientName)} 你好，<br/><br/>附上本次服務的發票（PDF）。付款資料已列於發票上。`)
+    : `Hi ${escapeHtml(clientName)},<br/><br/>Please find our invoice attached as a PDF. Payment details are on the invoice.`
+
+  const html = `<!DOCTYPE html>
+<html><body style="margin:0; padding:0; background:#f4f7f6;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f7f6; padding:32px 12px;"><tr><td align="center">
+<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px; width:100%;">
+  <tr><td style="padding:0 8px 20px;">
+    <img src="https://easecity.hk/images/easecity-logo-light-128.png" width="30" height="30" alt="EaseCity" style="display:block; border:0; margin-bottom:8px;" />
+    <span style="font-family:Georgia, serif; font-size:20px; font-weight:700; color:#00796f;">Ease<span style="color:#57bcb2;">City</span></span>
+  </td></tr>
+  <tr><td style="background:#ffffff; border:1px solid #dfe9e7; border-radius:12px; padding:32px; font-family:-apple-system,'Segoe UI',Roboto,Arial,'PingFang TC','Microsoft JhengHei',sans-serif;">
+    <h1 style="margin:0 0 6px; font-size:22px; color:#152726;">${heading}</h1>
+    <p style="margin:0 0 16px; font-size:13px; color:#5f7370; font-family:monospace;">${escapeHtml(number)}</p>
+    ${body}
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0; background:#f4f7f6; border:1px solid #dfe9e7; border-radius:8px;">
+      <tr>
+        <td style="padding:14px; font-size:14px; color:#152726;">${cn ? '应付金额' : zh ? '應付金額' : 'Amount due'}</td>
+        <td style="padding:14px; font-size:16px; font-weight:700; color:#00796f; text-align:right;">${total} ${escapeHtml(currency.toUpperCase())}</td>
+      </tr>
+      ${dueDate ? `<tr>
+        <td style="padding:0 14px 14px; font-size:13px; color:#5f7370;">${cn ? '付款到期日' : zh ? '付款到期日' : 'Due date'}</td>
+        <td style="padding:0 14px 14px; font-size:13px; color:#5f7370; text-align:right;">${escapeHtml(dueDate)}</td>
+      </tr>` : ''}
+    </table>
+    <a href="${invoiceUrl}" style="display:inline-block; background:#00796f; color:#ffffff; padding:12px 22px; border-radius:8px; text-decoration:none; font-size:14px; font-weight:600;">${cn ? '下载发票' : zh ? '下載發票' : 'Download invoice'}</a>
+  </td></tr>
+</table>
+</td></tr></table>
+</body></html>`
+
+  return { subject, html }
+}
+
 function escapeHtml(text: string): string {
   const map: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }
   return text.replace(/[&<>"']/g, (ch) => map[ch])

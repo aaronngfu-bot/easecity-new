@@ -8,6 +8,7 @@ import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { nextDocumentNumber } from '@/lib/doc-numbers'
 import { receiptEmailHtml } from '@/lib/commerce-emails'
+import { EMAIL_RE, lineItemsTotal, parseLineItems, readLineItems, type LineItem } from '@/lib/line-items'
 import type { Language } from '@/i18n/translations'
 
 /**
@@ -29,14 +30,17 @@ async function assertAdmin() {
   if (!session?.user || !isAdmin(session.user.role)) throw new Error('Unauthorized')
 }
 
-/** Manually issue a receipt for an offline-settled order or quote.
+export type ReceiptMethod = 'bank' | 'fps' | 'alipayhk' | 'wechatpay' | 'cash' | 'cheque' | 'stripe'
+
+/** Manually issue a receipt for an offline-settled invoice, order or quote.
  *  paymentMethod: how the money actually arrived — shown on the receipt PDF
  *  and page. Defaults to 'bank'. */
 export async function issueManualReceipt(input: {
+  invoiceId?: string
   orderId?: string
   quoteId?: string
   language?: Language
-  paymentMethod?: 'bank' | 'fps' | 'alipayhk' | 'wechatpay' | 'cash' | 'cheque' | 'stripe'
+  paymentMethod?: ReceiptMethod
 }) {
   await assertAdmin()
 
@@ -44,8 +48,25 @@ export async function issueManualReceipt(input: {
   let clientEmail: string | null = null
   let amount = 0
   let currency = 'hkd'
+  let quoteId = input.quoteId || null
+  let orderId = input.orderId || null
 
-  if (input.orderId) {
+  if (input.invoiceId) {
+    const invoice = await prisma.invoice.findUnique({ where: { id: input.invoiceId } })
+    if (!invoice) throw new Error('Invoice not found')
+    if (await prisma.receipt.findFirst({ where: { invoiceId: invoice.id }, select: { id: true } })) {
+      throw new Error('This invoice already has a receipt')
+    }
+    clientName = invoice.clientName
+    clientEmail = invoice.clientEmail
+    amount = lineItemsTotal(readLineItems(invoice.items))
+    currency = invoice.currency
+    quoteId = invoice.quoteId
+    // Receipt.orderId is unique: only link the order if it has no receipt yet.
+    if (invoice.orderId && !(await prisma.receipt.findUnique({ where: { orderId: invoice.orderId } }))) {
+      orderId = invoice.orderId
+    }
+  } else if (input.orderId) {
     const order = await prisma.order.findUnique({ where: { id: input.orderId }, include: { user: { select: { email: true, name: true } } } })
     if (!order) throw new Error('Order not found')
     if (await prisma.receipt.findUnique({ where: { orderId: order.id } })) throw new Error('Receipt already exists for this order')
@@ -69,8 +90,9 @@ export async function issueManualReceipt(input: {
   const receipt = await prisma.receipt.create({
     data: {
       number,
-      orderId: input.orderId || null,
-      quoteId: input.quoteId || null,
+      invoiceId: input.invoiceId || null,
+      orderId,
+      quoteId,
       clientName,
       clientEmail,
       amount,
@@ -81,16 +103,69 @@ export async function issueManualReceipt(input: {
     },
   })
 
-  // If a quote was settled offline, mark it paid.
-  if (input.quoteId) {
-    await prisma.quote.update({ where: { id: input.quoteId }, data: { status: 'paid' } }).catch(() => {})
+  // Settled offline: mark everything in the chain paid.
+  if (input.invoiceId) {
+    await prisma.invoice.update({ where: { id: input.invoiceId }, data: { status: 'paid' } }).catch(() => {})
   }
-  if (input.orderId) {
-    await prisma.order.update({ where: { id: input.orderId }, data: { status: 'paid' } }).catch(() => {})
+  if (quoteId) {
+    await prisma.quote.update({ where: { id: quoteId }, data: { status: 'paid' } }).catch(() => {})
+  }
+  if (orderId) {
+    await prisma.order.update({ where: { id: orderId }, data: { status: 'paid' } }).catch(() => {})
   }
 
   revalidatePath('/admin/receipts')
+  revalidatePath('/admin/invoices')
+  revalidatePath('/admin/quotes')
   return { id: receipt.id, number: receipt.number }
+}
+
+/** Standalone receipt — money received with no quote / invoice in the system. */
+export async function createReceipt(input: {
+  clientName: string
+  clientEmail?: string
+  currency?: string
+  items: LineItem[]
+  paymentMethod?: ReceiptMethod
+  issuedAt?: string // ISO date
+}) {
+  await assertAdmin()
+  if (!input.clientName?.trim()) throw new Error('Client name required')
+  const clientEmail = input.clientEmail?.trim() || null
+  if (clientEmail && !EMAIL_RE.test(clientEmail)) throw new Error('Invalid client email')
+  const items = parseLineItems(input.items)
+
+  const receipt = await prisma.receipt.create({
+    data: {
+      number: await nextDocumentNumber('REC'),
+      clientName: input.clientName.trim().slice(0, 200),
+      clientEmail: clientEmail?.slice(0, 255) ?? null,
+      items: JSON.stringify(items),
+      amount: lineItemsTotal(items),
+      currency: (input.currency || 'hkd').toLowerCase().slice(0, 8),
+      source: input.paymentMethod === 'stripe' ? 'stripe' : 'manual',
+      accessToken: randomBytes(24).toString('base64url'),
+      meta: JSON.stringify({ paymentMethod: input.paymentMethod || 'bank' }),
+      ...(input.issuedAt && { issuedAt: new Date(input.issuedAt) }),
+    },
+  })
+  revalidatePath('/admin/receipts')
+  return { id: receipt.id, number: receipt.number }
+}
+
+/** Permanently deletes a receipt. The invoice it settled goes back to "sent"
+ *  so it shows as unpaid again. */
+export async function deleteReceipt(id: string) {
+  await assertAdmin()
+  const receipt = await prisma.receipt.findUnique({ where: { id } })
+  if (!receipt) throw new Error('Receipt not found')
+  await prisma.receipt.delete({ where: { id } })
+  if (receipt.invoiceId) {
+    await prisma.invoice.updateMany({ where: { id: receipt.invoiceId, status: 'paid' }, data: { status: 'sent' } })
+  }
+  revalidatePath('/admin/receipts')
+  revalidatePath('/admin/invoices')
+  return { ok: true }
 }
 
 /** Re-emails the receipt link to the client. */

@@ -4,22 +4,25 @@ import { useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Download, Loader2, RefreshCw, Trash2, Upload } from 'lucide-react'
 import { updateQuoteIssuer } from '@/actions/quotes'
+import { updateInvoiceIssuer } from '@/actions/invoices'
 import { paperToTransparentPng, uploadDocImage } from '@/lib/client-image-upload'
 
 /**
- * Online PDF editor for OUR side of a quote: signatory name / email / title,
- * a signature image, and whether the issued PDF carries the company chop.
- * Saving re-renders the live preview; the client link and the emailed PDF
- * use whatever is saved here.
+ * Online PDF editor for OUR side of a quote or invoice: signatory name /
+ * email / title, a signature image, and whether the issued PDF carries the
+ * company chop. Saving re-renders the live preview; the client link and the
+ * emailed PDF use whatever is saved here.
  */
-export function QuoteIssuerPanel({
-  quoteId,
+export function DocIssuerPanel({
+  kind,
+  docId,
   initial,
   defaults,
   chopUrl,
   defaultLang,
 }: {
-  quoteId: string
+  kind: 'quote' | 'invoice'
+  docId: string
   initial: { name: string | null; email: string | null; title: string | null; signatureUrl: string | null; chop: boolean }
   defaults: { name: string | null; email: string | null; title: string | null }
   chopUrl: string | null
@@ -48,7 +51,7 @@ export function QuoteIssuerPanel({
     setMessage(null)
     try {
       const png = await paperToTransparentPng(file)
-      setSignatureUrl(await uploadDocImage(png, `signature-${quoteId}.png`))
+      setSignatureUrl(await uploadDocImage(png, `signature-${kind}-${docId}.png`))
       setDirty(true)
     } catch (e) {
       setMessage({ ok: false, text: e instanceof Error ? e.message : 'Upload failed' })
@@ -62,7 +65,8 @@ export function QuoteIssuerPanel({
     startTransition(async () => {
       setMessage(null)
       try {
-        await updateQuoteIssuer(quoteId, { name, email, title, signatureUrl, chop })
+        const save = kind === 'quote' ? updateQuoteIssuer : updateInvoiceIssuer
+        await save(docId, { name, email, title, signatureUrl, chop })
         setDirty(false)
         setVersion((v) => v + 1)
         setMessage({ ok: true, text: 'Saved — preview, client link and emailed PDF now use this. 已儲存' })
@@ -71,7 +75,7 @@ export function QuoteIssuerPanel({
       }
     })
 
-  const pdfUrl = (extra = '') => `/api/quote/${quoteId}/pdf?lang=${lang}${extra}`
+  const pdfUrl = (extra = '') => `/api/${kind}/${docId}/pdf?lang=${lang}${extra}`
   const inputCls =
     'w-full rounded-lg border border-border bg-bg-void px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-signal/50 focus:outline-none'
   const labelCls = 'font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted'
@@ -91,7 +95,7 @@ export function QuoteIssuerPanel({
           <input value={name} onChange={(e) => edit(setName)(e.target.value)} className={inputCls} placeholder="Frankie Lam" />
         </label>
         <label className="block space-y-1.5">
-          <span className={labelCls}>Email 電郵 · client replies to the quote email go here</span>
+          <span className={labelCls}>Email 電郵 · client replies to the {kind} email go here</span>
           <input value={email} onChange={(e) => edit(setEmail)(e.target.value)} type="email" className={inputCls} placeholder="name@easecity.hk" />
         </label>
         <label className="block space-y-1.5">
@@ -221,7 +225,7 @@ export function QuoteIssuerPanel({
         <iframe
           key={`${lang}-${version}`}
           src={`${pdfUrl()}&v=${version}#view=FitH`}
-          title="Quote PDF preview"
+          title={`${kind === 'quote' ? 'Quotation' : 'Invoice'} PDF preview`}
           className="aspect-[595/842] w-full rounded-lg border border-border bg-white"
         />
       </div>

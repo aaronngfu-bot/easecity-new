@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { cancelQuote, regenerateQuoteLink, sendQuote } from '@/actions/quotes'
+import { CreateInvoiceButton, DeleteDocButton } from '@/components/admin/DocActions'
 
 /**
  * Per-row admin actions for a quote: send (email), copy link, cancel.
@@ -61,16 +62,18 @@ export function QuoteRowActions({ id, status, clientEmail }: { id: string; statu
           Link
         </button>
       )}
+      {!['paid', 'cancelled'].includes(status) && <CreateInvoiceButton quoteId={id} />}
       {!locked && status !== 'cancelled' && (
         <button
           type="button"
           disabled={pending}
           onClick={() => run(() => cancelQuote(id), 'Cancelled')}
-          className="text-status-danger/80 transition-colors hover:text-status-danger disabled:opacity-40"
+          className="text-text-muted transition-colors hover:text-status-warning disabled:opacity-40"
         >
           Cancel
         </button>
       )}
+      <DeleteDocButton kind="quote" id={id} />
     </div>
   )
 }

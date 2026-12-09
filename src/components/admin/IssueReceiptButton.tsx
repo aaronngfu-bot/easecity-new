@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { issueManualReceipt } from '@/actions/receipts'
 
 /**
@@ -9,7 +10,8 @@ import { issueManualReceipt } from '@/actions/receipts'
  * (FPS / AlipayHK / WeChat Pay / bank / cash / cheque), then issue.
  * The chosen method is stored in receipt.meta and printed on the PDF.
  */
-export function IssueReceiptButton({ orderId, quoteId }: { orderId?: string; quoteId?: string }) {
+export function IssueReceiptButton({ orderId, quoteId, invoiceId }: { orderId?: string; quoteId?: string; invoiceId?: string }) {
+  const router = useRouter()
   const [open, setOpen] = useState(false)
   const [method, setMethod] = useState('bank')
   const [pending, startTransition] = useTransition()
@@ -27,9 +29,10 @@ export function IssueReceiptButton({ orderId, quoteId }: { orderId?: string; quo
   const submit = () =>
     startTransition(async () => {
       try {
-        const res = await issueManualReceipt({ orderId, quoteId, paymentMethod: method as 'bank' })
+        const res = await issueManualReceipt({ orderId, quoteId, invoiceId, paymentMethod: method as 'bank' })
         setMessage(`Issued ${res.number}`)
         setOpen(false)
+        router.refresh()
       } catch (e) {
         setMessage(e instanceof Error ? e.message : 'Failed')
       }
@@ -43,7 +46,7 @@ export function IssueReceiptButton({ orderId, quoteId }: { orderId?: string; quo
         onClick={() => setOpen(true)}
         className="text-xs text-status-success transition-colors hover:text-status-success/80"
       >
-        {message || 'Issue receipt'}
+        {message || 'Receipt'}
       </button>
     )
   }
