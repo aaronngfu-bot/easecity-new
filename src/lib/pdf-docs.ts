@@ -970,9 +970,13 @@ async function buildSalesDocPdf(
   // One continuous flow — the T&C start directly under whatever overflowed,
   // and only spill onto another page if they genuinely run out of room.
   // Admin-configured T&C wins; otherwise the default for the doc language.
+  // An explicit empty override means "issued with no T&C" (quotes from before
+  // default terms existed) — print none rather than today's defaults.
   const terms = invoice
     ? null
-    : opts.termsOverride || company.termsAndConditions || (lang === 'zh' ? DEFAULT_TERMS_ZH : DEFAULT_TERMS_EN)
+    : opts.termsOverride !== undefined
+      ? opts.termsOverride || null
+      : company.termsAndConditions || (lang === 'zh' ? DEFAULT_TERMS_ZH : DEFAULT_TERMS_EN)
   if (paymentOnPage2 || !notesFit || terms) {
     const p2 = doc.addPage([595, 842])
     let ty = 790

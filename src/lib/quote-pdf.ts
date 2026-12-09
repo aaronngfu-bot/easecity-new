@@ -3,11 +3,14 @@ import { buildQuotePdf, type PdfLanguage } from '@/lib/pdf-docs'
 import { oneMonthAfter } from '@/lib/dates'
 import { paymentTermsText } from '@/lib/payment-terms'
 
+/** The frozen T&C for this language; '' = the quote was issued without T&C,
+ *  undefined = not frozen yet (current terms apply). */
 function snapshotText(snapshot: string | null, lang: PdfLanguage): string | undefined {
   if (!snapshot) return undefined
   try {
     const s = JSON.parse(snapshot) as { en?: string; zh?: string }
-    return (lang === 'zh' ? s.zh : s.en) || undefined
+    const text = lang === 'zh' ? s.zh : s.en
+    return typeof text === 'string' ? text : undefined
   } catch {
     return undefined
   }
