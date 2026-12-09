@@ -23,6 +23,7 @@ export function InvoiceForm({
     notes: string | null
     issuedAt: string
     dueDate: string | null
+    poNumber: string | null
     paymentMode: string
     status: string
   }
@@ -41,6 +42,7 @@ export function InvoiceForm({
   const [dueDate, setDueDate] = useState(
     invoice ? (invoice.dueDate?.slice(0, 10) ?? '') : isoDay(new Date(Date.now() + 14 * 864e5)),
   )
+  const [poNumber, setPoNumber] = useState(invoice?.poNumber ?? '')
   const [paymentMode, setPaymentMode] = useState(invoice?.paymentMode ?? 'none')
   const [notes, setNotes] = useState(invoice?.notes ?? '')
   const [items, setItems] = useState<ItemRow[]>(toItemRows(invoice?.items ?? []))
@@ -57,6 +59,7 @@ export function InvoiceForm({
           currency, notes,
           issuedAt: issuedAt || undefined,
           dueDate: dueDate || undefined,
+          poNumber,
           paymentMode: paymentMode as 'none' | 'stripe',
           items: fromItemRows(items),
         }
@@ -88,6 +91,10 @@ export function InvoiceForm({
         <label className="space-y-1.5 sm:col-span-2">
           <span className={labelCls}>Billing address (optional) 客戶地址</span>
           <textarea value={clientAddress} onChange={(e) => setClientAddress(e.target.value)} disabled={locked} rows={2} className={`${inputCls} resize-none`} />
+        </label>
+        <label className="space-y-1.5 sm:col-span-2">
+          <span className={labelCls}>Client PO No. 客戶採購單編號 · printed on the invoice; their accounts team pays against it</span>
+          <input value={poNumber} onChange={(e) => setPoNumber(e.target.value)} disabled={locked} className={inputCls} placeholder="PO-2026-00123" />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">

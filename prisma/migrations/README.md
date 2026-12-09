@@ -29,6 +29,14 @@ This migration is intentionally additive/idempotent for the existing Neon databa
 
 Adds the `Invoice` table and `Receipt.invoiceId` / `Receipt.items`. Additive and idempotent; apply with `prisma db execute --file prisma/migrations/20261209150000_invoices/migration.sql --schema prisma/schema.prisma`.
 
+## 20261209170000_quote_payment_terms_po
+
+Per-quote payment terms (`paymentTermsKind`: `standard` | `po` | `custom`, plus `paymentTermsCustom`), the client's PO number on `Quote` and `Invoice`, and `Quote.termsSnapshot` (T&C frozen when the quote is sent or accepted). Existing quotes are switched to `custom` with the global `pay:paymentTerms` text they were printed with. Additive and idempotent:
+
+```bash
+npx prisma db execute --file prisma/migrations/20261209170000_quote_payment_terms_po/migration.sql --schema prisma/schema.prisma
+```
+
 ## 20261209120000_quote_issuer
 
 Adds our-side signatory fields to `Quote` (`issuerName`, `issuerEmail`, `issuerTitle`, `issuerSignatureUrl`, `issuerSignedAt`, `issuerChop`), edited per quote in `/admin/quotes/[id]` and printed on the quote PDF.

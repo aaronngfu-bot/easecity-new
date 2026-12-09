@@ -174,6 +174,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 
 ## Recent changes log
 
+- 2026-12-09 — One T&C, two kinds of client: per-quote Payment Terms (standard 50% / 14 days, approved corporate PO / no deposit / 30 days, or custom; `lib/payment-terms.ts`); acceptance by matching PO recorded in admin with a three-point match check; PO number printed on quotes and invoices; invoice due date follows the quote's terms; T&C frozen per quote on first send / acceptance (`Quote.termsSnapshot`). T&C clauses 2, 3, 4 and 17 rewritten to match (owner-approved, live, pending solicitor). Migration `20261209170000_quote_payment_terms_po` (existing quotes keep the text they were issued with).
+
 - 2026-12-09 — T&C review pack: deal changes from the legal pass pulled back off the live quotes pending approval (live = wording-only, `docs/legal/quotation-terms/terms_source.py`); two-stage bilingual redline, clean Word draft with pending figures and solicitor flags (cl. 11, 12, 16), proposed delivery/acceptance procedure and non-solicitation fee basis, 6.6pt vs 8.5pt print comparison. PDF parser now tolerates `\r\n` in pasted T&C.
 
 - 2026-12-09 — T&C legal-drafting pass (EN + 繁中): definitions line added; grammar fixes ("earlier of … and …", "infringe … or breach any law"); s.15 Cap. 528 framed as the parties' agreement; interest before and after judgment; legal costs on a full indemnity basis; withholding gross-up; cure period and insolvency events on termination; force-majeure long-stop (60 days); notices by email; non-solicitation fee as a reasonable pre-estimate. Still fits page 2 (EN 6.6pt, ZH 7.2pt).

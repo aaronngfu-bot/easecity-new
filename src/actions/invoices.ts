@@ -10,6 +10,7 @@ import { nextDocumentNumber } from '@/lib/doc-numbers'
 import { EMAIL_RE, formatMoney, lineItemsTotal, parseLineItems, readLineItems, type LineItem } from '@/lib/line-items'
 import { issuerColumns, type IssuerInput } from '@/lib/doc-issuer'
 import { invoiceEmailHtml } from '@/lib/commerce-emails'
+import { invoiceDueDays } from '@/lib/payment-terms'
 import type { Language } from '@/i18n/translations'
 
 /**
@@ -37,6 +38,7 @@ export interface InvoiceInput {
   notes?: string
   issuedAt?: string // ISO date
   dueDate?: string // ISO date
+  poNumber?: string // client's purchase order number, printed on the invoice
   paymentMode?: 'none' | 'stripe'
 }
 
@@ -54,12 +56,14 @@ function invoiceColumns(input: InvoiceInput) {
     notes: input.notes?.trim().slice(0, 4000) || null,
     ...(input.issuedAt && { issuedAt: new Date(input.issuedAt) }),
     dueDate: input.dueDate ? new Date(input.dueDate) : null,
+    poNumber: input.poNumber?.trim().slice(0, 80) || null,
     paymentMode: input.paymentMode === 'stripe' ? 'stripe' : 'none',
   }
 }
 
-function defaultDueDate(): Date {
-  return new Date(Date.now() + 14 * 864e5)
+/** Due date from the source quote's Payment Terms (PO clients: 30 days). */
+function defaultDueDate(paymentTermsKind = 'standard'): Date {
+  return new Date(Date.now() + invoiceDueDays(paymentTermsKind) * 864e5)
 }
 
 export async function createInvoice(input: InvoiceInput) {
@@ -88,6 +92,8 @@ export async function createInvoiceFrom(source: { quoteId?: string; orderId?: st
     const invoice = await prisma.invoice.create({
       data: {
         ...base,
+        dueDate: defaultDueDate(quote.paymentTermsKind),
+        poNumber: quote.poNumber,
         quoteId: quote.id,
         clientName: quote.clientName,
         clientEmail: quote.clientEmail,
@@ -116,9 +122,13 @@ export async function createInvoiceFrom(source: { quoteId?: string; orderId?: st
     if (!order) throw new Error('Order not found')
     const meta = (() => { try { return JSON.parse(order.metadata || '{}') } catch { return {} } })() as { clientName?: string; clientEmail?: string }
     const items = readLineItems(order.items)
+    const fromQuote = order.quoteId
+      ? await prisma.quote.findUnique({ where: { id: order.quoteId }, select: { paymentTermsKind: true, poNumber: true } })
+      : null
     const invoice = await prisma.invoice.create({
       data: {
         ...base,
+        ...(fromQuote && { dueDate: defaultDueDate(fromQuote.paymentTermsKind), poNumber: fromQuote.poNumber }),
         orderId: order.id,
         quoteId: order.quoteId,
         clientName: meta.clientName || order.user.name || order.user.email,

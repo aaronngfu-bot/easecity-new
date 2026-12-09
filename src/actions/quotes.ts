@@ -11,6 +11,8 @@ import { nextDocumentNumber } from '@/lib/doc-numbers'
 import { quoteEmailHtml } from '@/lib/commerce-emails'
 import { descriptionTitle } from '@/lib/quote-description'
 import { oneMonthAfter } from '@/lib/dates'
+import { isPaymentTermsKind } from '@/lib/payment-terms'
+import { currentTermsSnapshot } from '@/lib/company-details'
 import { issuerColumns, type IssuerInput } from '@/lib/doc-issuer'
 import type { Language } from '@/i18n/translations'
 
@@ -60,6 +62,18 @@ function siteBase(): string {
   return process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000'
 }
 
+function paymentTermsColumns(input: { paymentTermsKind?: string; paymentTermsCustom?: string }) {
+  const kind = isPaymentTermsKind(input.paymentTermsKind) ? input.paymentTermsKind : 'standard'
+  const custom = input.paymentTermsCustom?.trim().slice(0, 600) || null
+  if (kind === 'custom' && !custom) throw new Error('Enter the custom payment terms')
+  return { paymentTermsKind: kind, paymentTermsCustom: kind === 'custom' ? custom : null }
+}
+
+/** Freezes the T&C on a quote the first time it is sent or accepted. */
+async function freezeTerms(id: string) {
+  await prisma.quote.updateMany({ where: { id, termsSnapshot: null }, data: { termsSnapshot: await currentTermsSnapshot() } })
+}
+
 /* ─── Admin actions ─────────────────────────────────────────────────────── */
 
 export async function createQuote(input: {
@@ -72,6 +86,8 @@ export async function createQuote(input: {
   notes?: string
   validUntil?: string // ISO date string
   paymentMode?: 'none' | 'stripe'
+  paymentTermsKind?: string
+  paymentTermsCustom?: string
   sessionId?: string // support-session provenance
 }) {
   await assertAdmin()
@@ -94,6 +110,7 @@ export async function createQuote(input: {
       notes: input.notes?.slice(0, 4000) || null,
       validUntil: input.validUntil ? new Date(input.validUntil) : oneMonthAfter(new Date()),
       paymentMode: input.paymentMode === 'stripe' ? 'stripe' : 'none',
+      ...paymentTermsColumns(input),
       sessionId: input.sessionId || null,
       quoteToken: randomBytes(24).toString('base64url'),
     },
@@ -112,6 +129,8 @@ export async function updateQuote(id: string, input: {
   notes?: string
   validUntil?: string
   paymentMode?: 'none' | 'stripe'
+  paymentTermsKind?: string
+  paymentTermsCustom?: string
 }) {
   await assertAdmin()
   const existing = await prisma.quote.findUnique({ where: { id } })
@@ -130,6 +149,7 @@ export async function updateQuote(id: string, input: {
   if (input.notes !== undefined) data.notes = input.notes?.slice(0, 4000) || null
   if (input.validUntil !== undefined) data.validUntil = input.validUntil ? new Date(input.validUntil) : null
   if (input.paymentMode !== undefined) data.paymentMode = input.paymentMode === 'stripe' ? 'stripe' : 'none'
+  if (input.paymentTermsKind !== undefined) Object.assign(data, paymentTermsColumns(input))
 
   await prisma.quote.update({ where: { id }, data })
   revalidatePath('/admin/quotes')
@@ -192,6 +212,13 @@ export async function sendQuote(id: string) {
     notes: quote.notes,
   })
 
+  // The T&C are frozen before the PDF is built, so the attachment and every
+  // later download carry the same version.
+  if (!quote.termsSnapshot) {
+    await freezeTerms(id)
+    quote.termsSnapshot = (await prisma.quote.findUnique({ where: { id }, select: { termsSnapshot: true } }))?.termsSnapshot ?? null
+  }
+
   if (process.env.RESEND_API_KEY) {
     const { Resend } = await import('resend')
     const { quotePdfFromRecord } = await import('@/lib/quote-pdf')
@@ -222,6 +249,34 @@ export async function sendQuote(id: string) {
   await prisma.quote.update({ where: { id }, data: { status: quote.status === 'draft' ? 'sent' : quote.status } })
   revalidatePath('/admin/quotes')
   return { ok: true, url }
+}
+
+/** Records acceptance by purchase order (T&C clause 2): the client's PO
+ *  states our quotation number and matches scope, price and payment terms,
+ *  so no signed quotation is needed. The caller confirms that match; a PO
+ *  that differs must be agreed in writing first and is not recorded here. */
+export async function recordQuotePo(id: string, input: { poNumber: string; matches: boolean }) {
+  await assertAdmin()
+  const quote = await prisma.quote.findUnique({ where: { id } })
+  if (!quote) throw new Error('Quote not found')
+  const poNumber = input.poNumber.trim().slice(0, 80)
+  if (!poNumber) throw new Error('Enter the PO number')
+  if (!input.matches) {
+    throw new Error('Only record a PO that matches this quotation — agree any difference in writing first')
+  }
+  if (['cancelled', 'paid'].includes(quote.status)) throw new Error('Quote is no longer open')
+  await freezeTerms(id)
+  await prisma.quote.update({
+    where: { id },
+    data: {
+      poNumber,
+      ...(['draft', 'sent'].includes(quote.status) && { status: 'confirmed', confirmedAt: new Date() }),
+    },
+  })
+  await prisma.invoice.updateMany({ where: { quoteId: id, poNumber: null }, data: { poNumber } })
+  revalidatePath('/admin/quotes')
+  revalidatePath(`/admin/quotes/${id}`)
+  return { ok: true }
 }
 
 export async function cancelQuote(id: string) {
@@ -325,6 +380,7 @@ export async function confirmQuote(id: string, token: string, signature?: {
     },
   })
 
+  await freezeTerms(quote.id)
   await prisma.quote.update({
     where: { id: quote.id },
     data: {

@@ -16,7 +16,19 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from terms_source import CHANGES, CLAUSES, CONSISTENCY, DEFS, PREVAILING, SOLICITOR_NOTES  # noqa: E402
+from terms_source import (  # noqa: E402
+    APPROVED, CHANGES, CLAUSES, CONSISTENCY, DEFS, PREVAILING, RECORDS, SOLICITOR_FOCUS, SOLICITOR_NOTES,
+)
+
+
+def payment_terms_presets() -> dict:
+    """The Payment Terms texts printed on quotes, read from the app source."""
+    src = open(os.path.join(os.path.dirname(__file__), '..', '..', '..', 'src', 'lib', 'payment-terms.ts'), encoding='utf-8').read()
+    out = {}
+    for kind in ('standard', 'po'):
+        block = re.search(kind + r': \{(.*?)\n  \}', src, re.S).group(1)
+        out[kind] = {lang: re.search(lang + r": '(.*?)',", block).group(1) for lang in ('label', 'en', 'zh')}
+    return out
 
 BASE_COMMIT = '7763d78'
 EDGE = r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe'
@@ -131,11 +143,20 @@ def build_html(base: dict) -> str:
     h.append('<table><tr><th>Set 組別</th><th>What it is 內容</th><th>Status 狀態</th></tr>'
              '<tr><td>A</td><td>Wording edits only — grammar, defined terms, consistency between EN and ZH. The deal is unchanged. 純用字修訂——文法、定義、中英一致；交易條件不變。</td>'
              '<td>Approved by EaseCity 2026-12-09; <b>live</b> on quotations, subject to solicitor review. 已批准並已用於報價單，待律師審閱。</td></tr>'
+             '<tr><td>A+</td><td>Deal changes approved by EaseCity — purchase-order acceptance and per-quotation Payment Terms (clauses 2, 3, 4, 17). 已批准之交易條件修改——採購單接單及個別報價付款條款（第 2、3、4、17 條）。</td>'
+             '<td>Approved by EaseCity 2026-12-09; <b>live</b>, subject to solicitor review. 已批准並已採用，待律師審閱。</td></tr>'
              '<tr><td>B</td><td>Changes to the deal — payment, liability, termination and other commercial terms. 交易條件修改——付款、責任、終止及其他商業條款。</td>'
              '<td class="pending">PENDING APPROVAL 待批准 — not live 未採用</td></tr></table>')
 
+    h.append('<h3>Set A+ — approved deal changes 已批准之交易條件修改</h3>')
+    h.append('<table><tr><th class="no">Cl.</th><th>Change 修改</th><th>Affects 影響</th></tr>')
+    for ch in APPROVED:
+        flags = ''.join(f'<span class="flag">{FLAG_LABEL[f]}</span>' for f in ch['flags']) or '<span class="flag none">timing 時間</span>'
+        h.append(f'<tr><td class="no">{ch["clause"]}</td><td>{html.escape(ch["what_en"])}<br>{html.escape(ch["what_zh"])}</td><td>{flags}</td></tr>')
+    h.append('</table>')
+
     # Part A
-    h.append('<h2>2. Set A — wording edits (redline: previous live text → wording-only) 甲組：用字修訂</h2>')
+    h.append('<h2>2. Sets A and A+ — redline: previous live text → current live text 甲組：現行文本對照</h2>')
     h.append('<table><tr><th class="no">No.</th><th>English</th><th>繁體中文</th></tr>')
     h.append(f'<tr><td class="no">—</td><td><ins>{html.escape(DEFS["en"])}</ins></td><td><ins>{html.escape(DEFS["zh"])}</ins></td></tr>')
     for c in CLAUSES:
@@ -183,7 +204,17 @@ def build_html(base: dict) -> str:
              '<tr><td>Warranty 保證</td><td>Starts on acceptance (confirmed or deemed) and runs <mark>30 days</mark>. Defects found after acceptance — including minor issues noted at acceptance — are fixed free under clause 11 if reported in writing within the <mark>30 days</mark>. Deemed acceptance does not take away the warranty.<br>自驗收（確認或視為驗收）起計 <mark>30 天</mark>。驗收後發現之缺陷（包括驗收時記錄之輕微問題），如於 <mark>30 天</mark>內以書面報告，均按第 11 條免費修正。視為驗收不影響保證。</td></tr></table>')
     h.append('<div class="box">Example 例子: delivered Mon 1 Mar → review ends Mon 8 Mar. Client emails 2 issues on 5 Mar → fixed and redelivered 10 Mar → new review of those 2 items ends 17 Mar → accepted 17 Mar if no further notice → warranty to 16 Apr.<br>'
              '3 月 1 日（星期一）交付 → 審閱期至 3 月 8 日。客戶於 3 月 5 日電郵報告 2 項問題 → 3 月 10 日修正並重新交付 → 該 2 項之新審閱期至 3 月 17 日 → 如無進一步通知，3 月 17 日驗收 → 保證期至 4 月 16 日。</div>')
-    h.append('<h3>4.2 Non-solicitation fee (proposed clause 16) 不招攬費用（擬議第 16 條）</h3>')
+    presets = payment_terms_presets()
+    h.append('<h3>4.2 Two kinds of client, one set of T&amp;C 兩類客戶，一套條款</h3>')
+    h.append('<p>Each quotation prints one of these Payment Terms on page 1; clause 4 makes them prevail. Approved corporate clients accept by a matching purchase order (clause 2). 每份報價單首頁列印以下其中一款付款條款，並按第 4 條優先適用；獲批企業客戶以相符採購單接單（第 2 條）。</p>')
+    h.append('<table><tr><th>Client 客戶</th><th>Payment Terms (EN)</th><th>付款條款（中文）</th></tr>')
+    for kind in ('standard', 'po'):
+        p = presets[kind]
+        h.append(f'<tr><td>{html.escape(p["label"])}</td><td>{html.escape(p["en"])}</td><td>{html.escape(p["zh"])}</td></tr>')
+    h.append('</table>')
+    h.append('<div class="box">A PO that differs from the quotation (for example 60-day payment against our 30) is <b>not</b> an acceptance: agree the difference in writing before starting work — do not assume the quotation prevails. Invoices for PO clients go out on completion and delivery, without waiting for acceptance.<br>'
+             '採購單如與報價單不符（例如寫 60 日付款而報價為 30 日），<b>不構成</b>接納：開工前須先以書面確認差異，不應假設報價單優先。採購單客戶於完成並交付後即開發票，毋須等待驗收。</div>')
+    h.append('<h3>4.3 Non-solicitation fee (proposed clause 16) 不招攬費用（擬議第 16 條）</h3>')
     h.append('<table><tr><th>Question 問題</th><th>Answer 說明</th></tr>'
              '<tr><td>Calculated on 計算基礎</td><td><mark>30%</mark> of the person\'s remuneration for their first 12 months with the Client: gross salary (or contractor fees) agreed with the Client, plus any guaranteed bonus or allowance. Discretionary bonuses and benefits in kind are not included.<br>該人士受聘於客戶首 12 個月薪酬之 <mark>30%</mark>：與客戶議定之總薪金（或承辦費用），連同任何保證花紅或津貼；不包括酌情花紅及實物福利。</td></tr>'
              '<tr><td>Example 例子</td><td>Engaged at HK$40,000/month with a guaranteed 13th month: (40,000 × 13) × 30% = HK$156,000.<br>月薪港幣 40,000 元並有保證第 13 個月：(40,000 × 13) × 30% = 港幣 156,000 元。</td></tr>'
@@ -215,10 +246,19 @@ def build_html(base: dict) -> str:
 
     # Solicitor
     h.append('<h2>7. For review by a Hong Kong solicitor before adoption 採用前須由香港律師審閱</h2>')
+    h.append('<h3>Priority — the three highest-risk points 優先——風險最高之三項</h3><table><tr><th class="no">Cl.</th><th>Question 問題</th></tr>')
+    for no, en, zh in SOLICITOR_FOCUS:
+        h.append(f'<tr><td class="no">{no}</td><td>{html.escape(en)}<br>{html.escape(zh)}</td></tr>')
+    h.append('</table><h3>Clause notes 條文附註</h3>')
     for no, (en, zh) in SOLICITOR_NOTES.items():
         c = next(x for x in CLAUSES if x['no'] == no)
         h.append(f'<div class="box sol"><b>Clause {no} — {html.escape(c["en_title"])} 第 {no} 條 — {html.escape(c["zh_title"])}</b><br>{html.escape(en)}<br>{html.escape(zh)}</div>')
     h.append('<div class="box">Also for the solicitor: clause 8(e) (agreement under s.15 Copyright Ordinance), the deal changes flagged LIAB in Set B, and section 6 (prevailing version).<br>另請律師審閱：第 8(e) 條（《版權條例》第 15 條之協議）、乙組中標示 LIAB 之修改，以及第 6 節（準據版本）。</div>')
+
+    h.append('<h2>8. Records to keep for every job 每項工作須保存之紀錄</h2><table><tr><th>Record 紀錄</th></tr>')
+    for en, zh in RECORDS:
+        h.append(f'<tr><td>{html.escape(en)}<br>{html.escape(zh)}</td></tr>')
+    h.append('</table>')
 
     return f'<!doctype html><html lang="en"><head><meta charset="utf-8"><title>EaseCity T&amp;C review pack</title><style>{CSS}</style></head><body>{"".join(h)}</body></html>'
 
@@ -274,8 +314,15 @@ def build_docx(path: str):
         '• Text = wording-only version (Set A) plus the proposed deal changes (Set B). Set B changes are PENDING APPROVAL; see the redline for each one.\n'
         '  文本 = 純用字修訂（甲組）加擬議交易條件修改（乙組）。乙組修改仍待批准，詳見對照文件。\n'
         '• [Yellow figures] are commercial figures pending confirmation. 黃色數字為待確認之商業數字。\n'
-        '• Shaded clauses (11, 12, 16) are flagged for review by a Hong Kong solicitor. 灰底條文（第 11、12、16 條）須由香港律師審閱。\n'
+        '• Shaded clauses (11, 12, 16, 17) are flagged for review by a Hong Kong solicitor. 灰底條文（第 11、12、16、17 條）須由香港律師審閱。\n'
         '• Prevailing version: English. 準據版本：英文。See the note at the end. 見文末說明。')
+
+    doc.add_heading('Priority for the solicitor 律師優先審閱', level=2)
+    for no, en, zh in SOLICITOR_FOCUS:
+        doc.add_paragraph(f'Clause {no}: {en}\n第 {no} 條：{zh}', style='List Number')
+    doc.add_heading('Records to keep for every job 每項工作須保存之紀錄', level=2)
+    for en, zh in RECORDS:
+        doc.add_paragraph(f'{en}\n{zh}', style='List Bullet')
 
     changed = {}
     for ch in CHANGES:

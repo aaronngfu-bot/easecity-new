@@ -163,6 +163,10 @@ model Quote {
   issuerSignatureUrl String? // 我方簽名圖片（Vercel Blob URL）
   issuerSignedAt     DateTime? // 上載／更新簽名的時間，印於我方「日期」
   issuerChop         Boolean   @default(false) // 客戶版 PDF 是否蓋公司印章
+  paymentTermsKind   String    @default("standard") // standard | po | custom（見 lib/payment-terms）
+  paymentTermsCustom String? // kind=custom 時之付款條款文字
+  poNumber           String? // 客戶採購單編號（以 PO 接單時記錄）
+  termsSnapshot      String? // JSON { en, zh }：發出／接納時凍結之條款版本
   confirmedAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
@@ -185,6 +189,7 @@ model Invoice {
   notes              String?
   issuedAt           DateTime  @default(now())
   dueDate            DateTime?
+  poNumber           String? // 客戶採購單編號（印於發票，客戶會計部據此付款）
   status             String    @default("draft") // draft|sent|paid|void
   paymentMode        String    @default("none") // none | stripe（顯示網上付款列）
   accessToken        String    @unique // 客戶端 PDF 連結 token

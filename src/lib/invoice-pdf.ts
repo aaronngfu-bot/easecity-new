@@ -22,6 +22,7 @@ export async function invoicePdfFromRecord(
     issuedAt: invoice.issuedAt,
     dueDate: invoice.dueDate,
     quoteNumber: quote?.number ?? null,
+    poNumber: invoice.poNumber,
     language: opts.language,
     paymentMode: invoice.paymentMode,
     withChop: opts.withChop ?? invoice.issuerChop,

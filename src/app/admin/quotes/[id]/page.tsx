@@ -5,6 +5,7 @@ import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { QuoteForm } from '@/components/admin/QuoteForm'
 import { DocIssuerPanel } from '@/components/admin/DocIssuerPanel'
+import { QuotePoPanel } from '@/components/admin/QuotePoPanel'
 import { CreateInvoiceButton, DeleteDocButton } from '@/components/admin/DocActions'
 import { getCompanyPayDetails } from '@/lib/company-details'
 
@@ -66,9 +67,14 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
             notes: quote.notes,
             validUntil: quote.validUntil ? quote.validUntil.toISOString() : null,
             paymentMode: quote.paymentMode,
+            paymentTermsKind: quote.paymentTermsKind,
+            paymentTermsCustom: quote.paymentTermsCustom,
             status: quote.status,
           }}
         />
+      </div>
+      <div className="rounded-lg border border-border bg-bg-surface p-6">
+        <QuotePoPanel quoteId={quote.id} quoteNumber={quote.number} poNumber={quote.poNumber} status={quote.status} />
       </div>
       <div className="rounded-lg border border-border bg-bg-surface p-6">
         <DocIssuerPanel

@@ -42,7 +42,6 @@ export default function AdminSettingsPage() {
     { key: 'pay:accountName', label: 'Account name (must match BR) 帳戶名稱' },
     { key: 'pay:accountNumber', label: 'Account number 帳戶號碼' },
     { key: 'pay:fpsId', label: 'FPS ID 轉數快識別碼 (optional)', placeholder: 'FPS ID, or the registered phone / email' },
-    { key: 'pay:paymentTerms', label: 'Payment terms 付款條款' },
     { key: 'pay:termsAndConditions', label: 'Terms & conditions 條款及細則 (blank = built-in default)', rows: 5 },
   ]
 

@@ -6,6 +6,7 @@ import { createQuote, updateQuote } from '@/actions/quotes'
 import { LineItemsEditor, fromItemRows, toItemRows, type ItemRow } from '@/components/admin/LineItemsEditor'
 import { inputCls, labelCls, primaryBtn } from '@/components/admin/form-styles'
 import { isoDay, oneMonthAfter } from '@/lib/dates'
+import { PAYMENT_TERMS_PRESETS, isPaymentTermsKind, paymentTermsText, type PaymentTermsKind } from '@/lib/payment-terms'
 
 /**
  * Shared create/edit form for quotes. Create redirects to the new quote's
@@ -25,6 +26,8 @@ export function QuoteForm({
     notes: string | null
     validUntil: string | null
     paymentMode: string
+    paymentTermsKind: string
+    paymentTermsCustom: string | null
     status: string
   }
 }) {
@@ -39,6 +42,10 @@ export function QuoteForm({
   const [language, setLanguage] = useState(quote?.language ?? 'en')
   const [currency, setCurrency] = useState(quote?.currency ?? 'hkd')
   const [paymentMode, setPaymentMode] = useState(quote?.paymentMode ?? 'none')
+  const [termsKind, setTermsKind] = useState<PaymentTermsKind>(
+    quote && isPaymentTermsKind(quote.paymentTermsKind) ? quote.paymentTermsKind : 'standard',
+  )
+  const [termsCustom, setTermsCustom] = useState(quote?.paymentTermsCustom ?? '')
   const [notes, setNotes] = useState(quote?.notes ?? '')
   // Blank = one month after issue (the server and PDF apply the same rule).
   const [validUntil, setValidUntil] = useState(
@@ -79,6 +86,8 @@ export function QuoteForm({
           language: language as 'en' | 'zh' | 'zh-CN',
           currency, notes, validUntil: validUntil || undefined,
           paymentMode: paymentMode as 'none' | 'stripe',
+          paymentTermsKind: termsKind,
+          paymentTermsCustom: termsKind === 'custom' ? termsCustom : undefined,
           items: fromItemRows(items),
         }
         if (quote) {
@@ -145,6 +154,31 @@ export function QuoteForm({
           </button>
         }
       />
+
+      <div className="space-y-2 rounded-lg border border-border p-4">
+        <label className="block space-y-1.5">
+          <span className={labelCls}>Payment terms 付款條款 · printed on the quote, prevails under T&amp;C clause 4</span>
+          <select value={termsKind} onChange={(e) => setTermsKind(e.target.value as PaymentTermsKind)} disabled={locked} className={inputCls}>
+            <option value="standard">{PAYMENT_TERMS_PRESETS.standard.label}</option>
+            <option value="po">{PAYMENT_TERMS_PRESETS.po.label}</option>
+            <option value="custom">Custom 自訂</option>
+          </select>
+        </label>
+        {termsKind === 'custom' ? (
+          <textarea
+            value={termsCustom}
+            onChange={(e) => setTermsCustom(e.target.value)}
+            disabled={locked}
+            rows={2}
+            className={`${inputCls} resize-y`}
+            placeholder="e.g. 30% on acceptance, 40% on design sign-off, 30% on delivery; each invoice due within 14 days."
+          />
+        ) : (
+          <p className="text-xs leading-relaxed text-text-secondary">
+            {paymentTermsText(termsKind, null, language === 'en' ? 'en' : 'zh')}
+          </p>
+        )}
+      </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5">

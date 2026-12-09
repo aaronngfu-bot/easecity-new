@@ -71,6 +71,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
             notes: invoice.notes,
             issuedAt: invoice.issuedAt.toISOString(),
             dueDate: invoice.dueDate ? invoice.dueDate.toISOString() : null,
+            poNumber: invoice.poNumber,
             paymentMode: invoice.paymentMode,
             status: invoice.status,
           }}

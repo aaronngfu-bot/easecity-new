@@ -69,13 +69,13 @@ export const DEFAULT_TERMS_EN = `In these terms, "we", "us" and "our" mean EaseC
 This quotation is valid until the "Valid Until" date stated or, if none is stated, for one month from its date of issue. After that, prices, scope and availability must be reconfirmed by us in writing. We may correct any clerical, typographical or arithmetical error in this quotation.
 
 2. Acceptance and Entire Agreement
-The Client accepts this quotation by signing it (by hand or electronically), confirming it online, or paying any amount under it. The parties agree that electronic signatures and records are binding, as recognised by the Electronic Transactions Ordinance (Cap. 553). On acceptance, this quotation and these terms constitute the entire agreement between the parties and supersede all prior discussions; terms in the Client's purchase order or similar document do not apply unless we agree to them in writing. Any variation must be agreed in writing by both parties.
+The Client accepts this quotation by signing it (by hand or electronically), confirming it online, paying any amount under it, or issuing a purchase order that states our quotation number and matches this quotation's scope, price and payment terms; a matching purchase order is an acceptance without the quotation being signed. A purchase order that differs from this quotation in any of those respects is not an acceptance, and we will not start work until the difference has been agreed in writing. The parties agree that electronic signatures and records are binding, as recognised by the Electronic Transactions Ordinance (Cap. 553). On acceptance, this quotation and these terms constitute the entire agreement between the parties and supersede all prior discussions; any other terms printed on or attached to the Client's purchase order or similar document do not apply unless we agree to them in writing. Any variation must be agreed in writing by both parties.
 
 3. Scope and Changes
-Only the services and deliverables expressly listed in this quotation are included. Any additional work, including work arising from changed requirements, new features or extra content, will be treated as a change request and quoted separately; we are not obliged to start it until it is agreed in writing. Timelines are estimates and run from the later of our receipt of the deposit and our receipt of all materials required from the Client.
+Only the services and deliverables expressly listed in this quotation are included. Any additional work, including work arising from changed requirements, new features or extra content, will be treated as a change request and quoted separately; we are not obliged to start it until it is agreed in writing. Timelines are estimates and run from the latest of: acceptance of this quotation; our receipt of any deposit payable on acceptance; and our receipt of all materials required from the Client to start work.
 
 4. Fees and Payment
-Unless the Payment Terms in this quotation state otherwise, 50% of the total is payable on acceptance as a non-refundable deposit, and the balance within 14 days of the date of our invoice. Prices exclude bank charges, which are borne by the Client, and any taxes, duties or withholding imposed outside Hong Kong. All payments must be made in full, without set-off or deduction.
+The Payment Terms in this quotation state any deposit, when we invoice and when each invoice is due, and prevail over this clause. If they state none, 50% of the total is payable on acceptance as a non-refundable deposit, and the balance is invoiced on completion and delivery and is due within 14 days of the invoice date. Where we invoice on completion and delivery, we may issue the invoice once the agreed work has been completed and delivered to the Client, without waiting for acceptance. Prices exclude bank charges, which are borne by the Client, and any taxes, duties or withholding imposed outside Hong Kong. All payments must be made in full, without set-off or deduction.
 
 5. Late Payment
 Overdue amounts bear interest at 1.5% per month, accruing daily from the due date until the date of payment. While any amount is overdue, we may, on 7 days' written notice and without liability, suspend work, delivery, hosting, licences or access to any service, and any affected timeline will be extended accordingly. The Client will reimburse our reasonable costs of recovering overdue amounts, including legal and collection fees.
@@ -118,7 +118,7 @@ Unless the Client objects in writing before acceptance, we may name the Client, 
 During this engagement and for 12 months after it ends, the Client will not, without our written consent, directly or indirectly solicit or engage any of our staff or contractors who worked on it. If the Client does so, it will pay us a fee equal to 30% of that person's first-year annual remuneration.
 
 17. Cancellation and Termination
-The Client may cancel by written notice. On cancellation, we retain the deposit, and the Client must pay for all work performed up to the cancellation date at our then-current rates (to the extent this exceeds the deposit), together with committed third-party costs. We may terminate immediately by written notice if the Client fails to pay any amount within 14 days after its due date, materially breaches these terms, or becomes insolvent. Clauses 5, 8, 12, 13, 14, 16 and 19 survive termination.
+The Client may cancel by written notice at any time after acceptance, including where no deposit is payable. On cancellation, the Client must pay for (a) all work performed up to the cancellation date, valued by the milestones or rates stated in this quotation or, if none are stated, at our then-current rates, and (b) all third-party costs approved by the Client that we have committed to and cannot cancel or recover. Amounts already paid are credited against these sums, so nothing is charged twice; a deposit is not refunded even if it exceeds them. We may terminate immediately by written notice if the Client fails to pay any amount within 14 days after its due date, materially breaches these terms, or becomes insolvent. Clauses 5, 8, 12, 13, 14, 16 and 19 survive termination.
 
 18. Force Majeure
 We are not liable for any delay or failure caused by events beyond our reasonable control, including natural disasters, typhoon or black rainstorm warnings, epidemics, government action, utility, internet or platform outages and cyber-attacks.
@@ -132,13 +132,13 @@ export const DEFAULT_TERMS_ZH = `本條款中，「本公司」指 EaseCity Tech
 本報價單有效至所列「有效期至」日期；如未列明，則自發出日期起一個月內有效。逾期後，價格、工作範圍及檔期須經本公司書面重新確認。本公司可更正本報價單內任何文書、排印或計算錯誤。
 
 2. 接納及完整協議
-客戶以親筆或電子方式簽署、經網上確認，或支付本報價單下任何款項，即視為接納本報價單。雙方同意，電子簽署及電子紀錄具約束力，並獲《電子交易條例》（第 553 章）承認。一經接納，本報價單連同本條款即構成雙方之完整協議，並取代雙方此前一切討論；客戶採購單或類似文件所載之條款，除經本公司書面同意外，概不適用。任何修改須經雙方以書面同意。
+客戶以親筆或電子方式簽署、經網上確認、支付本報價單下任何款項，或發出註明本報價單編號、且工作範圍、金額及付款條件均與本報價單相符之採購單，即視為接納本報價單；相符之採購單即構成接納，毋須另行簽回報價單。採購單如在上述任何方面與本報價單不符，即不構成接納；在雙方以書面確認有關差異前，本公司不會開展工作。雙方同意，電子簽署及電子紀錄具約束力，並獲《電子交易條例》（第 553 章）承認。一經接納，本報價單連同本條款即構成雙方之完整協議，並取代雙方此前一切討論；客戶採購單或類似文件上印列或附帶之任何其他條款，除經本公司書面同意外，概不適用。任何修改須經雙方以書面同意。
 
 3. 工作範圍及變更
-本報價單僅包括明確列出之服務及交付項目。任何額外工作，包括因需求變更、新增功能或額外內容而產生之工作，均視作變更要求並另行報價；在書面同意前，本公司並無責任開展該等工作。時間表僅屬估算，自本公司收到訂金及收齊客戶所需全部資料之日（以較後者為準）起計。
+本報價單僅包括明確列出之服務及交付項目。任何額外工作，包括因需求變更、新增功能或額外內容而產生之工作，均視作變更要求並另行報價；在書面同意前，本公司並無責任開展該等工作。時間表僅屬估算，自下列最後發生之日起計：本報價單獲接納之日；本公司收到須於接納時繳付之訂金（如有）之日；及本公司收齊客戶開展工作所需全部資料之日。
 
 4. 費用及付款
-除本報價單「付款條款」另有說明外，總額之 50% 須於接納時繳付，作為不可退還之訂金；餘額須於本公司發票日期起 14 天內付清。價格不包括銀行手續費（由客戶承擔）及香港以外徵收之任何稅項、關稅或預扣稅。所有款項須全數支付，不得抵銷或扣減。
+本報價單「付款條款」列明訂金（如有）、本公司開出發票之時間及各發票之付款期限，並優先於本條適用。如付款條款未有列明，總額之 50% 須於接納時繳付，作為不可退還之訂金；餘額於完成並交付時開出發票，並須於發票日期起 14 天內付清。如於完成並交付時開出發票，本公司可於協定工作完成並交付客戶後即開出發票，毋須等待驗收。價格不包括銀行手續費（由客戶承擔）及香港以外徵收之任何稅項、關稅或預扣稅。所有款項須全數支付，不得抵銷或扣減。
 
 5. 逾期付款
 逾期款項自到期日起按每月 1.5% 計息，按日累計，直至付款日為止。如有任何款項逾期，本公司可於發出 7 天書面通知後暫停工作、交付、寄存、授權或任何服務之使用權，而毋須承擔任何責任，受影響之時間表亦相應順延。客戶須償付本公司追討逾期款項之合理費用，包括法律費用及收款費用。
@@ -181,7 +181,7 @@ export const DEFAULT_TERMS_ZH = `本條款中，「本公司」指 EaseCity Tech
 在本次合作期間及結束後 12 個月內，未經本公司書面同意，客戶不得直接或間接招攬或聘用曾參與本次合作之本公司員工或承辦人。如有違反，客戶須向本公司支付相等於該人士首年薪酬 30% 之費用。
 
 17. 取消及終止
-客戶可以書面通知取消。取消時，本公司保留訂金，客戶並須按本公司當時收費，支付截至取消日已完成之所有工作（以超出訂金之部分為限）及已承諾之第三方費用。如客戶於任何款項到期日後 14 天內仍未付款、嚴重違反本條款或無力償債，本公司可即時以書面通知終止合作。第 5、8、12、13、14、16 及 19 條於終止後繼續有效。
+客戶於接納後可隨時以書面通知取消，包括毋須支付訂金之項目。取消時，客戶須支付：(a) 截至取消日已完成之所有工作，按本報價單列明之里程碑或收費率計算；如未有列明，則按本公司當時收費計算；及 (b) 經客戶批准、本公司已承諾且無法取消或收回之一切第三方費用。客戶已付之款項將用作抵扣上述款項，不會重複收費；惟訂金即使高於上述款項，亦不予退還。如客戶於任何款項到期日後 14 天內仍未付款、嚴重違反本條款或無力償債，本公司可即時以書面通知終止合作。第 5、8、12、13、14、16 及 19 條於終止後繼續有效。
 
 18. 不可抗力
 如因超出本公司合理控制範圍之事件，包括天災、颱風或黑色暴雨警告、疫症、政府行為、電力、互聯網或平台故障及網絡攻擊，導致延誤或未能履行，本公司概不負責。
@@ -235,4 +235,11 @@ export async function setCompanyPayDetails(input: { [K in TextField]?: string | 
       update: { value: row.value },
     })
   }
+}
+
+/** The T&C in force right now, both languages, as stored in Quote.termsSnapshot
+ *  (frozen when a quote is first sent or accepted). */
+export async function currentTermsSnapshot(): Promise<string> {
+  const custom = (await getCompanyPayDetails()).termsAndConditions
+  return JSON.stringify({ en: custom || DEFAULT_TERMS_EN, zh: custom || DEFAULT_TERMS_ZH })
 }

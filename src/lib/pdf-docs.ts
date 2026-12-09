@@ -94,7 +94,7 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
   en: {
     quotation: 'QUOTATION', quotationCjk: '',
     invoice: 'INVOICE', invoiceNo: 'Invoice No.', dueDate: 'Due Date', billTo: 'Bill to',
-    amountDue: 'Amount Due', quotationRef: 'Quotation Ref.', inRespectOfInvoice: 'In respect of Invoice',
+    amountDue: 'Amount Due', quotationRef: 'Quotation Ref.', poNumber: 'Your PO No.', inRespectOfInvoice: 'In respect of Invoice',
     footerInvoice: 'System-issued electronic record, valid without physical seal (Cap. 553).',
     receipt: 'OFFICIAL RECEIPT', receiptCjk: '',
     quotationNo: 'Quotation No.', dateOfIssue: 'Date of Issue', validUntil: 'Valid Until',
@@ -127,7 +127,7 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
   zh: {
     quotation: '報價單', quotationCjk: '',
     invoice: '發票', invoiceNo: '發票編號', dueDate: '付款到期日', billTo: '致',
-    amountDue: '應付金額', quotationRef: '相關報價單', inRespectOfInvoice: '相關發票',
+    amountDue: '應付金額', quotationRef: '相關報價單', poNumber: '客戶採購單編號', inRespectOfInvoice: '相關發票',
     footerInvoice: '本發票為系統電子發出，根據《電子交易條例》無需蓋章。',
     receipt: '正式收據', receiptCjk: '',
     quotationNo: '報價單編號', dateOfIssue: '發出日期', validUntil: '有效期至',
@@ -629,7 +629,10 @@ interface SalesDocOpts extends BaseDoc {
   withChop?: boolean // stamp the company chop on our signature line
   chopUrlOverride?: string | null // test/preview: draw chop from this data URI instead of the SiteSetting URL
   signature?: { pngDataUri: string; signerName: string; signedAt: Date } | null
-  // Review previews only: render a draft T&C text, and/or at a fixed size
+  paymentTerms?: string // this document's Payment Terms (falls back to the settings text)
+  poNumber?: string | null // the client's purchase order number
+  // A T&C text to print instead of the current default — a quote's frozen
+  // snapshot, or a draft in review previews. termsSize fixes the size
   // (flowing onto extra pages) instead of shrinking it to fit one page.
   termsOverride?: string
   termsSize?: number
@@ -688,10 +691,15 @@ async function buildSalesDocPdf(
     ctx.label(page, L(lang, invoice ? 'dueDate' : 'validUntil'), '', M, 622 + lift, 8.5)
     ctx.draw(page, fmtDateByLang(validUntil, lang), 190, 622 + lift, 9.5, { bold: invoice })
   }
-  if (invoice && extra.quoteNumber) {
-    ctx.label(page, L(lang, 'quotationRef'), '', 340, 662 + lift, 8.5)
-    ctx.draw(page, extra.quoteNumber, 430, 662 + lift, 9.5)
-  }
+  // Right column: the references the client's accounts team pays against.
+  const refs: [string, string][] = [
+    ...(invoice && extra.quoteNumber ? [[L(lang, 'quotationRef'), extra.quoteNumber] as [string, string]] : []),
+    ...(opts.poNumber ? [[L(lang, 'poNumber'), opts.poNumber] as [string, string]] : []),
+  ]
+  refs.forEach(([label, value], i) => {
+    ctx.label(page, label, '', 340, 662 - i * 20 + lift, 8.5)
+    ctx.draw(page, value, 430, 662 - i * 20 + lift, 9.5, { bold: label === L(lang, 'poNumber') })
+  })
   partyBlock(ctx, page, 594 + lift, L(lang, invoice ? 'billTo' : 'preparedFor'), clientName, clientEmail ?? null)
   // An invoice may carry the client's billing address (their AP needs it);
   // it extends the party block, so the table below moves down with it.
@@ -807,6 +815,7 @@ async function buildSalesDocPdf(
     ...(company.fpsId ? [[L(lang, 'fpsId'), company.fpsId] as Row] : []),
     ...(opts.paymentMode === 'stripe' ? [[L(lang, 'onlinePayment'), L(lang, 'onlinePaymentValue')] as Row] : []),
   ]
+  const paymentTerms = opts.paymentTerms?.trim() || company.paymentTerms
   const lines = (v: string, w: number) => ctx.measureLines(v, w, 9)
   /** Draws (or, with p = null, only measures) the block; returns the baseline after it. */
   const paymentBlock = (p: import('pdf-lib').PDFPage | null, labelY: number) => {
@@ -815,9 +824,9 @@ async function buildSalesDocPdf(
     if (!invoice) {
       if (p) {
         ctx.label(p, L(lang, 'paymentTerms'), '', M, by, 8.5)
-        ctx.wrap(p, company.paymentTerms, LEFT_VX, by, AMOUNT_R - LEFT_VX, 9, { lineHeight: PAY_LINE_H })
+        ctx.wrap(p, paymentTerms, LEFT_VX, by, AMOUNT_R - LEFT_VX, 9, { lineHeight: PAY_LINE_H })
       }
-      by -= lines(company.paymentTerms, AMOUNT_R - LEFT_VX) * PAY_LINE_H + PAY_ROW_GAP
+      by -= lines(paymentTerms, AMOUNT_R - LEFT_VX) * PAY_LINE_H + PAY_ROW_GAP
     }
     for (let r = 0; r < Math.max(payLeft.length, payRight.length); r++) {
       const left = payLeft[r]
