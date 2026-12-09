@@ -1,5 +1,6 @@
 import { Resend } from 'resend'
 import type { Language } from '@/i18n/translations'
+import { DOCS_EMAIL_FROM } from '@/lib/site-url'
 
 let resendClient: Resend | null = null
 
@@ -225,7 +226,7 @@ export async function sendContactEmail(params: SendContactEmailParams) {
   const resend = getResend()
   const { name, email, subject, language } = params
   const toEmail = process.env.CONTACT_EMAIL_TO || 'admin@easecity.hk'
-  const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
+  const fromEmail = DOCS_EMAIL_FROM
   const lang: Language = language === 'zh' || language === 'zh-CN' ? language : 'en'
   const c = COPY[lang]
 
@@ -259,7 +260,7 @@ export async function sendContactEmail(params: SendContactEmailParams) {
 
 export async function sendOtpEmail(params: SendOtpEmailParams) {
   const resend = getResend()
-  const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
+  const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <no-reply@easecity.hk>'
 
   const { data, error } = await resend.emails.send({
     from: fromEmail,

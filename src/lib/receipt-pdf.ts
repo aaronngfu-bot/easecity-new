@@ -8,7 +8,7 @@ import { readLineItems, type LineItem } from '@/lib/line-items'
  * itself when it has them (standalone receipts), else from what was paid:
  * the invoice, then the quote, then the order.
  */
-export async function receiptPdfFromRecord(receipt: Receipt, opts: { withChop?: boolean } = {}): Promise<Uint8Array> {
+export async function receiptPdfFromRecord(receipt: Receipt, opts: { withChop?: boolean; language?: 'en' | 'zh' } = {}): Promise<Uint8Array> {
   let items: LineItem[] = readLineItems(receipt.items)
   let quoteNumber: string | null = null
   let invoiceNumber: string | null = null
@@ -41,6 +41,8 @@ export async function receiptPdfFromRecord(receipt: Receipt, opts: { withChop?: 
 
   return buildReceiptPdf({
     withChop: opts.withChop,
+    language: opts.language,
+    voided: receipt.status === 'void',
     number: receipt.number,
     clientName: receipt.clientName,
     clientEmail: receipt.clientEmail,

@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { createInvoice, updateInvoice } from '@/actions/invoices'
 import { LineItemsEditor, fromItemRows, toItemRows, type ItemRow } from '@/components/admin/LineItemsEditor'
 import { inputCls, labelCls, primaryBtn } from '@/components/admin/form-styles'
+import { useAdminT } from '@/components/admin/useAdminT'
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -29,6 +30,8 @@ export function InvoiceForm({
   }
 }) {
   const router = useRouter()
+  const { t } = useAdminT()
+  const tf = t.invoiceForm
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -73,7 +76,7 @@ export function InvoiceForm({
           router.push(`/admin/invoices/${res.id}`)
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Save failed')
+        setError(e instanceof Error ? e.message : t.common.failed)
       }
     })
 
@@ -81,41 +84,41 @@ export function InvoiceForm({
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5">
-          <span className={labelCls}>Bill to (client) *</span>
+          <span className={labelCls}>{tf.billTo} *</span>
           <input value={clientName} onChange={(e) => setClientName(e.target.value)} disabled={locked} className={inputCls} placeholder="Acme Ltd" />
         </label>
         <label className="space-y-1.5">
-          <span className={labelCls}>Client email</span>
+          <span className={labelCls}>{t.common.clientEmail}</span>
           <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} disabled={locked} type="email" className={inputCls} placeholder="accounts@client.com" />
         </label>
         <label className="space-y-1.5 sm:col-span-2">
-          <span className={labelCls}>Billing address (optional) 客戶地址</span>
+          <span className={labelCls}>{tf.billingAddress}</span>
           <textarea value={clientAddress} onChange={(e) => setClientAddress(e.target.value)} disabled={locked} rows={2} className={`${inputCls} resize-none`} />
         </label>
         <label className="space-y-1.5 sm:col-span-2">
-          <span className={labelCls}>Client PO No. 客戶採購單編號 · printed on the invoice; their accounts team pays against it</span>
+          <span className={labelCls}>{tf.poNumber} <span className="normal-case tracking-normal">· {tf.poHint}</span></span>
           <input value={poNumber} onChange={(e) => setPoNumber(e.target.value)} disabled={locked} className={inputCls} placeholder="PO-2026-00123" />
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className={labelCls}>Issue date</span>
+            <span className={labelCls}>{tf.issueDate}</span>
             <input value={issuedAt} onChange={(e) => setIssuedAt(e.target.value)} disabled={locked} type="date" className={inputCls} />
           </label>
           <label className="space-y-1.5">
-            <span className={labelCls}>Due date 到期日</span>
+            <span className={labelCls}>{tf.dueDate}</span>
             <input value={dueDate} onChange={(e) => setDueDate(e.target.value)} disabled={locked} type="date" className={inputCls} />
           </label>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className={labelCls}>Language</span>
+            <span className={labelCls}>{t.common.languageDoc}</span>
             <select value={language} onChange={(e) => setLanguage(e.target.value)} disabled={locked} className={inputCls}>
               <option value="en">EN</option>
               <option value="zh">繁中</option>
             </select>
           </label>
           <label className="space-y-1.5">
-            <span className={labelCls}>Currency</span>
+            <span className={labelCls}>{t.common.currency}</span>
             <select value={currency} onChange={(e) => setCurrency(e.target.value)} disabled={locked} className={inputCls}>
               <option value="hkd">HKD</option>
               <option value="usd">USD</option>
@@ -129,29 +132,29 @@ export function InvoiceForm({
 
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5">
-          <span className={labelCls}>Payment</span>
+          <span className={labelCls}>{tf.payment}</span>
           <select value={paymentMode} onChange={(e) => setPaymentMode(e.target.value)} disabled={locked} className={inputCls}>
-            <option value="none">Bank transfer / FPS</option>
-            <option value="stripe">Also show online card payment</option>
+            <option value="none">{tf.paymentOffline}</option>
+            <option value="stripe">{tf.paymentStripe}</option>
           </select>
         </label>
         <label className="space-y-1.5">
-          <span className={labelCls}>Notes</span>
-          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={locked} rows={2} className={`${inputCls} resize-none`} placeholder="Project, PO number…" />
+          <span className={labelCls}>{t.common.notes}</span>
+          <textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={locked} rows={2} className={`${inputCls} resize-none`} placeholder={tf.notesPlaceholder} />
         </label>
       </div>
 
       {error && <p className="text-sm text-status-danger" role="alert">{error}</p>}
-      {saved && <p className="text-sm text-status-success" role="status">Saved</p>}
+      {saved && <p className="text-sm text-status-success" role="status">{t.common.saved}</p>}
 
       <div className="flex items-center gap-3">
         <button type="button" onClick={submit} disabled={pending || locked} className={primaryBtn}>
-          {pending ? 'Saving…' : invoice ? 'Save changes' : 'Create invoice'}
+          {pending ? t.common.saving : invoice ? t.common.saveChanges : tf.create}
         </button>
         <button type="button" onClick={() => router.back()} className="text-sm text-text-muted hover:text-text-primary">
-          Back
+          {t.common.back}
         </button>
-        {locked && <span className="text-xs text-text-muted">Paid — locked</span>}
+        {locked && <span className="text-xs text-text-muted">{tf.lockedNote}</span>}
       </div>
     </div>
   )

@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db'
 import { newVisitorToken, escalationEmailHtml } from '@/lib/support'
 import { Resend } from 'resend'
 import { z } from 'zod'
+import { DOCS_EMAIL_FROM } from '@/lib/site-url'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,7 +52,7 @@ export const POST = withErrorHandler(async (req) => {
   if (process.env.RESEND_API_KEY) {
     try {
       const resend = new Resend(process.env.RESEND_API_KEY)
-      const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
+      const fromEmail = DOCS_EMAIL_FROM
       const to = process.env.SUPPORT_EMAIL_TO || process.env.CONTACT_EMAIL_TO || 'admin@easecity.hk'
       const { subject, html } = escalationEmailHtml({
         sessionId: session.id,

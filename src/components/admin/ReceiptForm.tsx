@@ -5,19 +5,14 @@ import { useRouter } from 'next/navigation'
 import { createReceipt, type ReceiptMethod } from '@/actions/receipts'
 import { LineItemsEditor, emptyItem, fromItemRows, type ItemRow } from '@/components/admin/LineItemsEditor'
 import { inputCls, labelCls, primaryBtn } from '@/components/admin/form-styles'
+import { useAdminT } from '@/components/admin/useAdminT'
 
-const METHODS: { v: ReceiptMethod; label: string }[] = [
-  { v: 'bank', label: 'Bank transfer 銀行轉帳' },
-  { v: 'fps', label: 'FPS 轉數快' },
-  { v: 'alipayhk', label: 'AlipayHK 支付寶香港' },
-  { v: 'wechatpay', label: 'WeChat Pay 微信支付' },
-  { v: 'cash', label: 'Cash 現金' },
-  { v: 'cheque', label: 'Cheque 支票' },
-]
+const METHODS: ReceiptMethod[] = ['bank', 'fps', 'alipayhk', 'wechatpay', 'cash', 'cheque']
 
 /** Standalone receipt — money received without a quote or invoice here. */
 export function ReceiptForm() {
   const router = useRouter()
+  const { t } = useAdminT()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [clientName, setClientName] = useState('')
@@ -34,7 +29,7 @@ export function ReceiptForm() {
         const res = await createReceipt({ clientName, clientEmail, currency, paymentMethod: method, issuedAt, items: fromItemRows(items) })
         router.push(`/admin/receipts/${res.id}`)
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Save failed')
+        setError(e instanceof Error ? e.message : t.common.failed)
       }
     })
 
@@ -42,26 +37,26 @@ export function ReceiptForm() {
     <div className="space-y-5">
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="space-y-1.5">
-          <span className={labelCls}>Received from *</span>
+          <span className={labelCls}>{t.receipt.receivedFromField} *</span>
           <input value={clientName} onChange={(e) => setClientName(e.target.value)} className={inputCls} />
         </label>
         <label className="space-y-1.5">
-          <span className={labelCls}>Client email</span>
+          <span className={labelCls}>{t.common.clientEmail}</span>
           <input value={clientEmail} onChange={(e) => setClientEmail(e.target.value)} type="email" className={inputCls} />
         </label>
         <label className="space-y-1.5">
-          <span className={labelCls}>Payment method 付款方式</span>
+          <span className={labelCls}>{t.common.paymentMethod}</span>
           <select value={method} onChange={(e) => setMethod(e.target.value as ReceiptMethod)} className={inputCls}>
-            {METHODS.map((m) => <option key={m.v} value={m.v}>{m.label}</option>)}
+            {METHODS.map((m) => <option key={m} value={m}>{t.methods[m]}</option>)}
           </select>
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="space-y-1.5">
-            <span className={labelCls}>Date received</span>
+            <span className={labelCls}>{t.receipt.dateReceived}</span>
             <input value={issuedAt} onChange={(e) => setIssuedAt(e.target.value)} type="date" className={inputCls} />
           </label>
           <label className="space-y-1.5">
-            <span className={labelCls}>Currency</span>
+            <span className={labelCls}>{t.common.currency}</span>
             <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputCls}>
               <option value="hkd">HKD</option>
               <option value="usd">USD</option>
@@ -73,8 +68,8 @@ export function ReceiptForm() {
       <LineItemsEditor items={items} onChange={setItems} currency={currency} />
       {error && <p className="text-sm text-status-danger" role="alert">{error}</p>}
       <div className="flex items-center gap-3">
-        <button type="button" onClick={submit} disabled={pending} className={primaryBtn}>{pending ? 'Issuing…' : 'Issue receipt'}</button>
-        <button type="button" onClick={() => router.back()} className="text-sm text-text-muted hover:text-text-primary">Back</button>
+        <button type="button" onClick={submit} disabled={pending} className={primaryBtn}>{pending ? t.receipt.issuing : t.receipt.issueReceipt}</button>
+        <button type="button" onClick={() => router.back()} className="text-sm text-text-muted hover:text-text-primary">{t.common.back}</button>
       </div>
     </div>
   )

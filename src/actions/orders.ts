@@ -7,6 +7,7 @@ import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { EMAIL_RE, lineItemsTotal, parseLineItems, type LineItem } from '@/lib/line-items'
 import { ORDER_STATUSES, type OrderStatus } from '@/lib/order-status'
+import { recordEvent, staffActor } from '@/lib/doc-events'
 
 /**
  * Admin order actions. Orders also arrive from Stripe checkout and from
@@ -26,6 +27,7 @@ async function assertAdmin() {
 export async function createOrder(input: {
   clientName: string
   clientEmail?: string
+  clientPhone?: string
   currency?: string
   items: LineItem[]
   status?: OrderStatus
@@ -49,18 +51,24 @@ export async function createOrder(input: {
         source: 'manual',
         clientName: input.clientName.trim().slice(0, 200),
         clientEmail,
+        clientPhone: input.clientPhone?.trim().slice(0, 40) || undefined,
         notes: input.notes?.trim().slice(0, 2000) || undefined,
       }),
     },
   })
+  await recordEvent('order', order.id, 'created', staffActor(session), 'Recorded by staff')
   revalidatePath('/admin/orders')
   return { id: order.id }
 }
 
 export async function setOrderStatus(id: string, status: OrderStatus) {
-  await assertAdmin()
+  const session = await assertAdmin()
   if (!ORDER_STATUSES.includes(status)) throw new Error('Invalid status')
+  const before = await prisma.order.findUnique({ where: { id }, select: { status: true } })
   await prisma.order.update({ where: { id }, data: { status } })
+  if (before && before.status !== status) {
+    await recordEvent('order', id, 'status', staffActor(session), `${before.status} → ${status}`)
+  }
   revalidatePath('/admin/orders')
   revalidatePath(`/admin/orders/${id}`)
   return { ok: true }

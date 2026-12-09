@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Language } from '@/i18n/translations'
+import { siteUrl } from '@/lib/site-url'
 
 /**
  * Live-support plumbing for the chat widget escalation flow.
@@ -43,7 +44,7 @@ export function verifyAgentToken(sessionId: string, token: string): boolean {
 }
 
 export function agentConsoleUrl(sessionId: string): string {
-  const base = process.env.NEXT_PUBLIC_SITE_URL || 'https://easecity.hk'
+  const base = siteUrl()
   return `${base}/support/console?session=${sessionId}&token=${signAgentToken(sessionId)}`
 }
 

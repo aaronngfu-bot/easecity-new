@@ -18,7 +18,7 @@ interface DailyData {
   orders: number
 }
 
-export function RevenueChart({ data }: { data: DailyData[] }) {
+export function RevenueChart({ data, title, locale = 'en-US' }: { data: DailyData[] ; title: string; locale?: string }) {
   const { resolvedTheme } = useTheme()
   const isDark = resolvedTheme !== 'light'
 
@@ -40,19 +40,19 @@ export function RevenueChart({ data }: { data: DailyData[] }) {
     () =>
       data.map((d) => ({
         ...d,
-        label: new Date(d.date).toLocaleDateString('en-US', {
+        label: new Date(d.date).toLocaleDateString(locale, {
           month: 'short',
           day: 'numeric',
         }),
       })),
-    [data]
+    [data, locale]
   )
 
   return (
     <div className="rounded-lg border border-border bg-bg-surface p-5">
       <p className="label-mono mb-2 text-signal">REVENUE.LINE</p>
       <h3 className="mb-4 font-display text-sm font-semibold text-text-primary">
-        Revenue (30 days)
+        {title}
       </h3>
       <div className="h-64">
         <ResponsiveContainer width="100%" height="100%">

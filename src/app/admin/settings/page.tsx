@@ -3,8 +3,25 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw, Upload, CheckCircle2, Trash2 } from 'lucide-react'
 import { paperToTransparentPng, uploadDocImage } from '@/lib/client-image-upload'
+import { useAdminT } from '@/components/admin/useAdminT'
+
+const PAY_FIELDS: { key: string; rows?: number; placeholder?: string }[] = [
+  { key: 'pay:companyName' },
+  { key: 'pay:companyBrNo' },
+  { key: 'pay:companyAddress', rows: 2 },
+  { key: 'pay:contactName' },
+  { key: 'pay:contactEmail' },
+  { key: 'pay:contactTitle' },
+  { key: 'pay:bankName', placeholder: 'DBS Bank (Hong Kong) Limited (016)' },
+  { key: 'pay:accountName' },
+  { key: 'pay:accountNumber' },
+  { key: 'pay:fpsId' },
+  { key: 'pay:termsAndConditions', rows: 5 },
+]
 
 export default function AdminSettingsPage() {
+  const { t } = useAdminT()
+  const ts = t.settings
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -31,20 +48,6 @@ export default function AdminSettingsPage() {
   const chopInput = { current: null as HTMLInputElement | null }
   const [chopUploading, setChopUploading] = useState(false)
 
-  const PAY_FIELDS: { key: string; label: string; rows?: number; placeholder?: string }[] = [
-    { key: 'pay:companyName', label: 'Company name (as on BR) 公司名稱' },
-    { key: 'pay:companyBrNo', label: 'BR number 商業登記號' },
-    { key: 'pay:companyAddress', label: 'Registered address 註冊地址', rows: 2 },
-    { key: 'pay:contactName', label: 'Default sales contact name 預設報價聯絡人' },
-    { key: 'pay:contactEmail', label: 'Default sales contact email 預設聯絡人電郵' },
-    { key: 'pay:contactTitle', label: 'Default sales contact title 預設聯絡人職銜' },
-    { key: 'pay:bankName', label: 'Bank 銀行', placeholder: 'DBS Bank (Hong Kong) Limited (016)' },
-    { key: 'pay:accountName', label: 'Account name (must match BR) 帳戶名稱' },
-    { key: 'pay:accountNumber', label: 'Account number 帳戶號碼' },
-    { key: 'pay:fpsId', label: 'FPS ID 轉數快識別碼 (optional)', placeholder: 'FPS ID, or the registered phone / email' },
-    { key: 'pay:termsAndConditions', label: 'Terms & conditions 條款及細則 (blank = built-in default)', rows: 5 },
-  ]
-
   const loadPay = useCallback(async () => {
     setPayLoading(true)
     try {
@@ -61,7 +64,6 @@ export default function AdminSettingsPage() {
       }
     } catch { /* ignore */ }
     setPayLoading(false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => { loadPay() }, [loadPay])
@@ -79,10 +81,10 @@ export default function AdminSettingsPage() {
         body: JSON.stringify(body),
       })
       const d = await res.json()
-      if (!res.ok || !d.success) throw new Error(d.error?.message || 'Save failed')
-      setPayMsg('Saved ✓ — new quotes/receipts will print these details.')
+      if (!res.ok || !d.success) throw new Error(d.error?.message || t.common.failed)
+      setPayMsg(ts.paySaved)
     } catch (e) {
-      setPayMsg(e instanceof Error ? e.message : 'Save failed')
+      setPayMsg(e instanceof Error ? e.message : t.common.failed)
     }
   }
 
@@ -121,11 +123,11 @@ export default function AdminSettingsPage() {
         body: JSON.stringify({ filename: file.name, contentType: file.type, data }),
       })
       const d = await res.json()
-      if (!res.ok || !d.success) throw new Error(d.error?.message || 'Upload failed')
+      if (!res.ok || !d.success) throw new Error(d.error?.message || t.common.failed)
       setLogoUrl(d.data.url)
-      setMsg('Uploaded — click Save to apply.')
+      setMsg(ts.uploaded)
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Upload failed')
+      setMsg(e instanceof Error ? e.message : t.common.failed)
     } finally {
       setUploading(false)
     }
@@ -137,9 +139,9 @@ export default function AdminSettingsPage() {
     try {
       const url = await uploadDocImage(await paperToTransparentPng(file), 'company-chop.png')
       setPay((prev) => ({ ...prev, 'pay:companyChopUrl': url }))
-      setPayMsg('Chop uploaded — click Save payment details to apply.')
+      setPayMsg(ts.chopUploaded)
     } catch (e) {
-      setPayMsg(e instanceof Error ? e.message : 'Upload failed')
+      setPayMsg(e instanceof Error ? e.message : t.common.failed)
     } finally {
       setChopUploading(false)
     }
@@ -155,10 +157,10 @@ export default function AdminSettingsPage() {
         body: JSON.stringify({ ecshare_logo_url: logoUrl }),
       })
       const d = await res.json()
-      if (!res.ok || !d.success) throw new Error(d.error?.message || 'Save failed')
-      setMsg('Saved ✓')
+      if (!res.ok || !d.success) throw new Error(d.error?.message || t.common.failed)
+      setMsg(ts.saved)
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : 'Save failed')
+      setMsg(e instanceof Error ? e.message : t.common.failed)
     } finally {
       setSaving(false)
     }
@@ -168,19 +170,19 @@ export default function AdminSettingsPage() {
     <div className="max-w-xl space-y-6">
       <div>
         <p className="font-mono text-xs uppercase tracking-[0.28em] text-signal mb-2">ADMIN.SETTINGS</p>
-        <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Site settings</h1>
-        <p className="mt-1 text-sm text-text-secondary">EC-Share logo shown on the public site.</p>
+        <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{ts.title}</h1>
+        <p className="mt-1 text-sm text-text-secondary">{ts.subtitle}</p>
       </div>
 
       <div className="rounded-lg border border-border bg-bg-surface p-5">
-        <p className="mb-3 text-sm font-medium text-text-secondary">EC-Share Logo</p>
+        <p className="mb-3 text-sm font-medium text-text-secondary">{ts.logo}</p>
         <div className="flex items-start gap-3">
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={logoUrl} alt="EC-Share logo" className="h-16 w-16 shrink-0 rounded-md border border-border object-contain" />
           ) : (
             <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-xs text-text-muted">
-              none
+              {ts.none}
             </div>
           )}
           <div className="flex-1 space-y-2">
@@ -198,7 +200,7 @@ export default function AdminSettingsPage() {
               className="inline-flex items-center gap-2 rounded-md border border-border bg-bg-elevated px-3 py-2 text-sm text-text-primary transition-colors hover:border-signal disabled:opacity-60"
             >
               {uploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-              {uploading ? 'Uploading…' : 'Upload logo'}
+              {uploading ? ts.uploading : ts.uploadLogo}
             </button>
             <div className="flex gap-2">
               <button
@@ -208,14 +210,14 @@ export default function AdminSettingsPage() {
                 className="signal-cta inline-flex items-center gap-2 disabled:opacity-60"
               >
                 {saving ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                Save
+                {ts.save}
               </button>
               <button
                 type="button"
                 onClick={() => setLogoUrl(null)}
                 className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm text-text-muted transition-colors hover:text-status-danger"
               >
-                <Trash2 size={15} /> Clear
+                <Trash2 size={15} /> {ts.clear}
               </button>
             </div>
           </div>
@@ -227,22 +229,22 @@ export default function AdminSettingsPage() {
       {/* ── Company payment details ── */}
       <div className="rounded-lg border border-border bg-bg-surface p-5">
         <div className="mb-1 flex items-center justify-between">
-          <p className="text-sm font-medium text-text-secondary">Company payment details 公司收款資料</p>
+          <p className="text-sm font-medium text-text-secondary">{ts.payTitle}</p>
           <button onClick={() => loadPay()} className="inline-flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-signal">
-            <RefreshCw size={12} /> Reload
+            <RefreshCw size={12} /> {ts.reload}
           </button>
         </div>
         <p className="mb-4 text-xs leading-relaxed text-text-muted">
-          Printed on every quote and receipt PDF. Account name must match your Business Registration exactly.
+          {ts.payIntro}
         </p>
         {payLoading ? (
-          <p className="py-4 text-sm text-text-muted"><Loader2 size={14} className="mr-2 inline animate-spin" />Loading…</p>
+          <p className="py-4 text-sm text-text-muted"><Loader2 size={14} className="mr-2 inline animate-spin" />{ts.loading}</p>
         ) : (
           <div className="space-y-3">
             {PAY_FIELDS.map((f) => (
               <div key={f.key} className="space-y-2">
                 <label className="block space-y-1">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">{f.label}</span>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">{ts.fields[f.key]}</span>
                   {f.rows ? (
                     <textarea
                       rows={f.rows}
@@ -254,7 +256,7 @@ export default function AdminSettingsPage() {
                   ) : (
                     <input
                       value={pay[f.key]}
-                      placeholder={f.placeholder}
+                      placeholder={f.key === 'pay:fpsId' ? ts.fpsPlaceholder : f.placeholder}
                       onChange={(e) => setPay((prev) => ({ ...prev, [f.key]: e.target.value }))}
                       className="w-full rounded-lg border border-border bg-bg-void px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-signal/50 focus:outline-none"
                     />
@@ -268,7 +270,7 @@ export default function AdminSettingsPage() {
                       onChange={(e) => setHideAddress(e.target.checked)}
                       className="accent-[var(--signal)]"
                     />
-                    Hide address on quote &amp; receipt PDFs 報價單及收據不顯示地址
+                    {ts.hideAddress}
                   </label>
                 )}
               </div>
@@ -276,16 +278,16 @@ export default function AdminSettingsPage() {
 
             {/* Company chop scan — optional; used on chop-version PDFs (&chop=1) */}
             <div className="border-t border-border/60 pt-3">
-              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">Company chop 公司印章（掃描版）</p>
+              <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">{ts.chopTitle}</p>
               <p className="mb-2 mt-1 text-xs leading-relaxed text-text-muted">
-                Upload a scan or photo of the real company chop; a white paper background is removed automatically. Each quote chooses whether to stamp it in its “Our signatory” panel.
+                {ts.chopIntro}
               </p>
               <div className="flex items-center gap-3">
                 {pay['pay:companyChopUrl'] ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={pay['pay:companyChopUrl']} alt="Company chop" className="h-16 w-16 rounded-md border border-border object-contain" />
                 ) : (
-                  <div className="flex h-16 w-16 items-center justify-center rounded-md border border-dashed border-border text-xs text-text-muted">none</div>
+                  <div className="flex h-16 w-16 items-center justify-center rounded-md border border-dashed border-border text-xs text-text-muted">{ts.none}</div>
                 )}
                 <div className="flex flex-col gap-2">
                   <input
@@ -302,7 +304,7 @@ export default function AdminSettingsPage() {
                     className="inline-flex items-center gap-2 rounded-md border border-border bg-bg-elevated px-3 py-2 text-sm text-text-primary transition-colors hover:border-signal disabled:opacity-60"
                   >
                     {chopUploading ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
-                    {chopUploading ? 'Uploading…' : 'Upload chop'}
+                    {chopUploading ? ts.uploading : ts.uploadChop}
                   </button>
                   {pay['pay:companyChopUrl'] && (
                     <button
@@ -310,7 +312,7 @@ export default function AdminSettingsPage() {
                       onClick={() => setPay((prev) => ({ ...prev, 'pay:companyChopUrl': '' }))}
                       className="inline-flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-status-danger"
                     >
-                      <Trash2 size={12} /> Remove
+                      <Trash2 size={12} /> {ts.remove}
                     </button>
                   )}
                 </div>
@@ -323,7 +325,7 @@ export default function AdminSettingsPage() {
                 onClick={savePay}
                 className="signal-cta inline-flex items-center gap-2"
               >
-                <CheckCircle2 size={15} /> Save payment details
+                <CheckCircle2 size={15} /> {ts.savePay}
               </button>
               {payMsg && <p className="text-sm text-status-success">{payMsg}</p>}
             </div>
@@ -332,7 +334,7 @@ export default function AdminSettingsPage() {
       </div>
 
       <button onClick={load} className="inline-flex items-center gap-2 text-sm text-text-muted transition-colors hover:text-signal">
-        <RefreshCw size={14} /> Reload
+        <RefreshCw size={14} /> {ts.reload}
       </button>
     </div>
   )

@@ -10,6 +10,7 @@ import {
   getTierForCheckoutPriceId,
 } from '@/lib/stripe-catalog'
 import { redirect } from 'next/navigation'
+import { siteUrl } from '@/lib/site-url'
 
 export async function createCheckoutSession(priceId: string) {
   const session = await getServerSession(authOptions)
@@ -60,7 +61,7 @@ export async function createCheckoutSession(priceId: string) {
   const hasHadSubscription = user.subscriptions && user.subscriptions.length > 0
   const isEligibleForTrial = isProPlan && !hasHadSubscription
 
-  const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000'
+  const baseUrl = siteUrl()
 
   // 3. Create Checkout Session
   const checkoutSession = await stripe.checkout.sessions.create({
@@ -145,7 +146,7 @@ export async function getCheckoutSessionUrl(priceId: string): Promise<string> {
   const hasHadSubscription = user.subscriptions && user.subscriptions.length > 0
   const isEligibleForTrial = isProPlan && !hasHadSubscription
 
-  const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000'
+  const baseUrl = siteUrl()
 
   const checkoutSession = await stripe.checkout.sessions.create({
     mode: 'subscription',
@@ -184,7 +185,7 @@ export async function createPortalSession() {
     throw new Error('User has no active subscriptions')
   }
 
-  const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000'
+  const baseUrl = siteUrl()
 
   const portalSession = await stripe.billingPortal.sessions.create({
     customer: user.stripeCustomerId,
@@ -212,7 +213,7 @@ export async function getPortalSessionUrl(): Promise<string> {
     throw new Error('User has no active subscriptions')
   }
 
-  const baseUrl = process.env.NEXTAUTH_URL || 'http://localhost:3000'
+  const baseUrl = siteUrl()
 
   const portalSession = await stripe.billingPortal.sessions.create({
     customer: user.stripeCustomerId,

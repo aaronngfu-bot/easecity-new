@@ -9,6 +9,8 @@ import Link from 'next/link'
 import { QuoteActions } from '@/components/admin/QuoteActions'
 import { StatusBadge, quoteDisplayStatus } from '@/components/admin/DocStatus'
 import { creators } from '@/lib/doc-events'
+import { getAdminT } from '@/lib/admin-lang'
+import { adminDate } from '@/lib/admin-i18n'
 import { formatMoney, lineItemsTotal, readLineItems } from '@/lib/line-items'
 
 /**
@@ -16,11 +18,12 @@ import { formatMoney, lineItemsTotal, readLineItems } from '@/lib/line-items'
  * invoice → receipt) lives under here; see actions/quotes.ts.
  */
 const th = 'px-4 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted'
-const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Hong_Kong' })
+const tag = 'rounded-sm border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em]'
 
 export default async function AdminQuotesPage() {
   const session = await getServerSession(authOptions)
   if (!session?.user || !isAdmin(session.user.role)) redirect('/dashboard')
+  const { lang, t } = getAdminT()
 
   const quotes = await prisma.quote.findMany({ orderBy: { createdAt: 'desc' } })
   const createdBy = await creators('quote', quotes.map((q) => q.id))
@@ -32,16 +35,14 @@ export default async function AdminQuotesPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="label-mono mb-2 text-signal">ADMIN.QUOTES</p>
-          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Quotes 報價單</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            {quotes.length} in total · {open} awaiting the client · {accepted} accepted, not yet invoiced
-          </p>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{t.quote.listTitle}</h1>
+          <p className="mt-1 text-sm text-text-secondary">{t.quote.summary(quotes.length, open, accepted)}</p>
         </div>
         <Link
           href="/admin/quotes/new"
           className="rounded-lg border border-signal/40 bg-signal/15 px-4 py-2 text-sm font-medium text-signal transition-colors hover:bg-signal/25"
         >
-          + New quote
+          {t.quote.newQuote}
         </Link>
       </div>
 
@@ -50,13 +51,13 @@ export default async function AdminQuotesPage() {
           <table className="w-full min-w-[1000px]">
             <thead>
               <tr className="border-b border-border bg-bg-void/80">
-                <th className={th}>Quote</th>
-                <th className={th}>Client</th>
-                <th className={`${th} text-right`}>Total</th>
-                <th className={th}>Status</th>
-                <th className={th}>Valid until</th>
-                <th className={th}>Created</th>
-                <th className={`${th} text-right`}>Actions</th>
+                <th className={th}>{t.quote.col.quote}</th>
+                <th className={th}>{t.common.client}</th>
+                <th className={`${th} text-right`}>{t.common.total}</th>
+                <th className={th}>{t.common.status}</th>
+                <th className={th}>{t.quote.col.validUntil}</th>
+                <th className={th}>{t.common.created}</th>
+                <th className={`${th} text-right`}>{t.common.actions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -79,17 +80,17 @@ export default async function AdminQuotesPage() {
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <StatusBadge kind="quote" status={status} />
-                        {q.paymentTermsKind === 'po' && <span className="rounded-sm border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-text-muted" title="Approved corporate client — accepts by purchase order">PO client</span>}
-                        {q.signedAt && <span className="rounded-sm border border-status-success/25 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-status-success" title={`Signed by ${q.signerName ?? ''}`}>signed</span>}
+                        <StatusBadge kind="quote" status={status} lang={lang} />
+                        {q.paymentTermsKind === 'po' && <span className={`${tag} border-border text-text-muted`} title={t.quote.poClientHint}>{t.quote.poClient}</span>}
+                        {q.signedAt && <span className={`${tag} border-status-success/25 text-status-success`} title={q.signerName ?? ''}>{t.quote.signed}</span>}
                         {q.signedPdfUrl && (
-                          <a href={q.signedPdfUrl} target="_blank" rel="noopener noreferrer" className="rounded-sm border border-signal/25 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.12em] text-signal" title="Client returned a signed PDF">PDF ↩</a>
+                          <a href={q.signedPdfUrl} target="_blank" rel="noopener noreferrer" className={`${tag} border-signal/25 text-signal`}>{t.quote.signedPdf}</a>
                         )}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-4 text-sm text-text-secondary">{q.validUntil ? day(q.validUntil) : '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-4 text-sm text-text-secondary">{q.validUntil ? adminDate(q.validUntil, lang) : '—'}</td>
                     <td className="whitespace-nowrap px-4 py-4">
-                      <p className="text-sm text-text-secondary">{day(q.createdAt)}</p>
+                      <p className="text-sm text-text-secondary">{adminDate(q.createdAt, lang)}</p>
                       <p className="text-xs text-text-muted">{createdBy.get(q.id) ?? '—'}</p>
                     </td>
                     <td className="px-4 py-4 text-right">
@@ -101,9 +102,7 @@ export default async function AdminQuotesPage() {
             </tbody>
           </table>
         </div>
-        {quotes.length === 0 && (
-          <div className="p-8 text-center text-sm text-text-muted">No quotes yet — create the first one</div>
-        )}
+        {quotes.length === 0 && <div className="p-8 text-center text-sm text-text-muted">{t.quote.empty}</div>}
       </div>
     </div>
   )

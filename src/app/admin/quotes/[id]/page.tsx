@@ -15,10 +15,12 @@ import { DocTimeline, withReconstructed } from '@/components/admin/DocTimeline'
 import { InfoRow, InfoSection } from '@/components/admin/InfoList'
 import { getCompanyPayDetails } from '@/lib/company-details'
 import { docEvents } from '@/lib/doc-events'
-import { PAYMENT_TERMS_PRESETS, paymentTermsText } from '@/lib/payment-terms'
+import { paymentTermsText } from '@/lib/payment-terms'
+import { getAdminT } from '@/lib/admin-lang'
+import { adminDate } from '@/lib/admin-i18n'
 import { formatMoney, lineItemsTotal, readLineItems } from '@/lib/line-items'
+import { orderRef } from '@/lib/order-client'
 
-const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Hong_Kong' })
 const card = 'rounded-lg border border-border bg-bg-surface p-6'
 const sectionSummary =
   'flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium text-text-primary [&::-webkit-details-marker]:hidden'
@@ -27,6 +29,9 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
   const session = await getServerSession(authOptions)
   if (!session?.user || !isAdmin(session.user.role)) redirect('/dashboard')
   const { id } = await params
+  const { lang, t } = getAdminT()
+  const day = (d: Date) => adminDate(d, lang)
+  const tq = t.quote
 
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) notFound()
@@ -49,10 +54,10 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
   const lastSent = events.find((e) => e.action === 'sent')
   const daysLeft = quote.validUntil ? Math.ceil((quote.validUntil.getTime() - Date.now()) / 864e5) : null
   const termsLabel =
-    quote.paymentTermsKind === 'custom' ? 'Custom 自訂' : PAYMENT_TERMS_PRESETS[quote.paymentTermsKind === 'po' ? 'po' : 'standard'].label
+    quote.paymentTermsKind === 'custom' ? t.quoteForm.custom : quote.paymentTermsKind === 'po' ? t.quoteForm.presetPo : t.quoteForm.presetStandard
   const timeline = withReconstructed(events, [
     { action: 'created', at: quote.createdAt },
-    { action: 'confirmed', at: quote.poNumber ? null : quote.confirmedAt, detail: quote.signerName ? `Signed by ${quote.signerName}` : null },
+    { action: 'confirmed', at: quote.poNumber ? null : quote.confirmedAt, detail: quote.signerName ? tq.signedOnlineBy(quote.signerName) : null },
     { action: 'po_recorded', at: quote.poNumber ? quote.confirmedAt : null, detail: quote.poNumber ? `PO ${quote.poNumber}` : null },
   ])
   const editable = ['draft', 'sent'].includes(quote.status)
@@ -67,10 +72,10 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="font-mono text-2xl font-semibold tracking-tight text-text-primary">{quote.number}</h1>
-            <StatusBadge kind="quote" status={displayStatus} size="md" />
+            <StatusBadge kind="quote" status={displayStatus} lang={lang} size="md" />
           </div>
           <p className="mt-1 text-base text-text-primary">{quote.clientName}</p>
-          <p className="mt-0.5 text-xs text-text-muted">{statusHint('quote', displayStatus)}</p>
+          <p className="mt-0.5 text-xs text-text-muted">{statusHint('quote', displayStatus, lang)}</p>
         </div>
         <QuoteActions id={quote.id} number={quote.number} status={quote.status} clientEmail={quote.clientEmail} variant="bar" />
       </div>
@@ -78,81 +83,81 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
       {/* Overview + activity */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
         <div className={`${card} grid gap-6 sm:grid-cols-2`}>
-          <InfoSection title="Client 客戶">
-            <InfoRow label="Company / name">{quote.clientName}</InfoRow>
-            <InfoRow label="Email">
+          <InfoSection title={tq.sections.client}>
+            <InfoRow label={tq.companyName}>{quote.clientName}</InfoRow>
+            <InfoRow label={t.common.email}>
               {quote.clientEmail ? <a href={`mailto:${quote.clientEmail}`} className="text-signal hover:underline">{quote.clientEmail}</a> : '—'}
             </InfoRow>
-            <InfoRow label="Phone">
+            <InfoRow label={t.common.phone}>
               {quote.clientPhone ? <a href={`tel:${quote.clientPhone.replace(/\s/g, '')}`} className="text-signal hover:underline">{quote.clientPhone}</a> : '—'}
             </InfoRow>
-            <InfoRow label="Document language">{quote.language === 'en' ? 'English' : quote.language === 'zh-CN' ? '简体' : '繁中'}</InfoRow>
+            <InfoRow label={t.common.languageDoc}>{quote.language === 'en' ? t.common.english : quote.language === 'zh-CN' ? t.common.simplified : t.common.chinese}</InfoRow>
             {quote.sessionId && (
-              <InfoRow label="Source">
-                <Link href={`/admin/support/${quote.sessionId}`} className="text-signal hover:underline">Support chat</Link>
+              <InfoRow label={t.common.source}>
+                <Link href={`/admin/support/${quote.sessionId}`} className="text-signal hover:underline">{tq.supportChat}</Link>
               </InfoRow>
             )}
           </InfoSection>
 
-          <InfoSection title="Commercial 商業條款">
-            <InfoRow label="Total">
+          <InfoSection title={tq.sections.commercial}>
+            <InfoRow label={t.common.total}>
               <span className="font-semibold">{quote.currency.toUpperCase()} {formatMoney(total)}</span>
-              <span className="text-text-muted"> · {items.length} item{items.length === 1 ? '' : 's'}</span>
+              <span className="text-text-muted"> · {t.common.items(items.length)}</span>
             </InfoRow>
-            <InfoRow label="Payment terms">
+            <InfoRow label={tq.paymentTerms}>
               <span className="block">{termsLabel}</span>
-              <span className="block text-xs text-text-muted">{paymentTermsText(quote.paymentTermsKind, quote.paymentTermsCustom, 'en')}</span>
+              <span className="block text-xs text-text-muted">{paymentTermsText(quote.paymentTermsKind, quote.paymentTermsCustom, lang)}</span>
             </InfoRow>
-            <InfoRow label="Payment method">{quote.paymentMode === 'stripe' ? 'Online (Stripe)' : 'Offline / bank transfer'}</InfoRow>
-            <InfoRow label="Valid until">
+            <InfoRow label={t.common.paymentMethod}>{quote.paymentMode === 'stripe' ? t.common.online : t.common.offline}</InfoRow>
+            <InfoRow label={tq.validUntil}>
               {quote.validUntil ? (
                 <>
                   {day(quote.validUntil)}
                   {daysLeft !== null && ['draft', 'sent'].includes(quote.status) && (
                     <span className={daysLeft < 0 ? 'text-status-danger' : daysLeft <= 7 ? 'text-status-warning' : 'text-text-muted'}>
-                      {' · '}{daysLeft < 0 ? `expired ${-daysLeft} day${daysLeft === -1 ? '' : 's'} ago` : `${daysLeft} day${daysLeft === 1 ? '' : 's'} left`}
+                      {' · '}{daysLeft < 0 ? tq.expiredAgo(t.common.days(-daysLeft)) : tq.left(t.common.days(daysLeft))}
                     </span>
                   )}
                 </>
               ) : '—'}
             </InfoRow>
-            <InfoRow label="T&C version">{quote.termsSnapshot ? 'Frozen at send / acceptance' : 'Current terms (freezes when sent)'}</InfoRow>
+            <InfoRow label={tq.termsVersion}>{quote.termsSnapshot ? tq.termsFrozen : tq.termsCurrent}</InfoRow>
           </InfoSection>
 
-          <InfoSection title="Acceptance 接納">
-            <InfoRow label="Created">
+          <InfoSection title={tq.sections.acceptance}>
+            <InfoRow label={t.common.created}>
               {day(quote.createdAt)}{createdBy ? <span className="text-text-muted"> · {createdBy}</span> : null}
             </InfoRow>
-            <InfoRow label="Last sent">
+            <InfoRow label={t.common.lastSent}>
               {lastSent ? <>{day(lastSent.createdAt)} <span className="text-text-muted">· {lastSent.actorName}</span></> : '—'}
             </InfoRow>
-            <InfoRow label="Accepted">{quote.confirmedAt ? day(quote.confirmedAt) : '—'}</InfoRow>
-            <InfoRow label="How">
-              {quote.poNumber ? <>Purchase order <span className="font-mono">{quote.poNumber}</span></>
-                : quote.signerName ? <>Signed online by {quote.signerName}</>
-                  : quote.confirmedAt ? 'Confirmed online' : '—'}
+            <InfoRow label={tq.accepted}>{quote.confirmedAt ? day(quote.confirmedAt) : '—'}</InfoRow>
+            <InfoRow label={tq.how}>
+              {quote.poNumber ? <>{tq.byPo} <span className="font-mono">{quote.poNumber}</span></>
+                : quote.signerName ? tq.signedOnlineBy(quote.signerName)
+                  : quote.confirmedAt ? tq.confirmedOnline : '—'}
             </InfoRow>
-            <InfoRow label="Signed PDF">
+            <InfoRow label={tq.signedPdf}>
               {quote.signedPdfUrl ? (
-                <a href={quote.signedPdfUrl} target="_blank" rel="noopener noreferrer" className="text-signal hover:underline">{quote.signedPdfName || 'Download'}</a>
+                <a href={quote.signedPdfUrl} target="_blank" rel="noopener noreferrer" className="text-signal hover:underline">{quote.signedPdfName || 'PDF'}</a>
               ) : '—'}
             </InfoRow>
           </InfoSection>
 
-          <InfoSection title="Linked documents 相關單據">
-            <InfoRow label="Invoices">
+          <InfoSection title={tq.sections.linked}>
+            <InfoRow label={tq.invoices}>
               {invoices.length ? (
                 <span className="flex flex-col gap-1">
                   {invoices.map((inv) => (
                     <span key={inv.id} className="flex items-center gap-2">
                       <Link href={`/admin/invoices/${inv.id}`} className="font-mono text-signal hover:underline">{inv.number}</Link>
-                      <StatusBadge kind="invoice" status={invoiceDisplayStatus(inv.status, inv.dueDate)} />
+                      <StatusBadge kind="invoice" status={invoiceDisplayStatus(inv.status, inv.dueDate)} lang={lang} />
                     </span>
                   ))}
                 </span>
               ) : '—'}
             </InfoRow>
-            <InfoRow label="Receipts">
+            <InfoRow label={tq.receipts}>
               {receipts.length ? (
                 <span className="flex flex-col gap-1">
                   {receipts.map((r) => (
@@ -161,11 +166,14 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
                 </span>
               ) : '—'}
             </InfoRow>
-            <InfoRow label="Orders">
+            <InfoRow label={tq.orders}>
               {orders.length ? (
                 <span className="flex flex-col gap-1">
                   {orders.map((o) => (
-                    <Link key={o.id} href={`/admin/orders/${o.id}`} className="text-signal hover:underline">{o.status} · {day(o.createdAt)}</Link>
+                    <span key={o.id} className="flex items-center gap-2">
+                      <Link href={`/admin/orders/${o.id}`} className="font-mono text-signal hover:underline">{orderRef(o.id)}</Link>
+                      <StatusBadge kind="order" status={o.status} lang={lang} />
+                    </span>
                   ))}
                 </span>
               ) : '—'}
@@ -174,15 +182,15 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
         </div>
 
         <div className={card}>
-          <DocTimeline events={timeline} />
+          <DocTimeline events={timeline} lang={lang} />
         </div>
       </div>
 
       {/* Working sections */}
       <details className={card} open={quote.status === 'draft'}>
         <summary className={sectionSummary}>
-          <span>Quote details 報價內容 {editable ? <span className="text-xs font-normal text-text-muted">· client, items, payment terms</span> : <span className="text-xs font-normal text-text-muted">· locked after acceptance</span>}</span>
-          <span className="text-xs text-signal">{editable ? 'Edit' : 'View'}</span>
+          <span>{tq.detailsSection} <span className="text-xs font-normal text-text-muted">· {editable ? tq.detailsHintEdit : tq.detailsHintLocked}</span></span>
+          <span className="text-xs text-signal">{editable ? t.common.edit : t.common.view}</span>
         </summary>
         <div className="mt-5">
           <QuoteForm
@@ -207,8 +215,8 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
 
       <details className={card} open={quote.paymentTermsKind === 'po' && !quote.poNumber && quote.status !== 'cancelled'}>
         <summary className={sectionSummary}>
-          <span>Purchase order 採購單 {quote.poNumber && <span className="font-mono text-xs font-normal text-text-muted">· {quote.poNumber}</span>}</span>
-          <span className="text-xs text-signal">{quote.poNumber ? 'View' : 'Record'}</span>
+          <span>{tq.poSection} {quote.poNumber && <span className="font-mono text-xs font-normal text-text-muted">· {quote.poNumber}</span>}</span>
+          <span className="text-xs text-signal">{quote.poNumber ? t.common.view : t.common.record}</span>
         </summary>
         <div className="mt-5">
           <QuotePoPanel quoteId={quote.id} quoteNumber={quote.number} poNumber={quote.poNumber} status={quote.status} />
@@ -217,8 +225,8 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
 
       <details className={card}>
         <summary className={sectionSummary}>
-          <span>Signatory, chop &amp; PDF preview 簽發人、印章及預覽 {quote.issuerName && <span className="text-xs font-normal text-text-muted">· {quote.issuerName}{quote.issuerChop ? ' · chop' : ''}</span>}</span>
-          <span className="text-xs text-signal">Open</span>
+          <span>{tq.issuerSection} {quote.issuerName && <span className="text-xs font-normal text-text-muted">· {quote.issuerName}{quote.issuerChop ? ` · ${tq.chop}` : ''}</span>}</span>
+          <span className="text-xs text-signal">{t.common.open}</span>
         </summary>
         <div className="mt-5">
           <DocIssuerPanel

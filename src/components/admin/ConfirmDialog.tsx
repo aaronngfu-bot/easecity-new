@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
+import { useAdminT } from '@/components/admin/useAdminT'
 
 /** Modal confirmation for actions that email a client, revoke a link or
  *  change status — states exactly what will happen before it does. */
@@ -23,6 +24,7 @@ export function ConfirmDialog({
   onConfirm: () => void
   onClose: () => void
 }) {
+  const { t } = useAdminT()
   const confirmRef = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!open) return
@@ -40,7 +42,7 @@ export function ConfirmDialog({
         <div className="mt-2 text-sm leading-relaxed text-text-secondary">{body}</div>
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="rounded-lg border border-border px-4 py-2 text-sm text-text-secondary transition-colors hover:text-text-primary">
-            Back 返回
+            {t.common.back}
           </button>
           <button
             ref={confirmRef}
@@ -49,7 +51,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className={`rounded-lg px-4 py-2 text-sm font-semibold transition-opacity disabled:opacity-40 ${danger ? 'bg-status-danger text-white' : 'bg-signal text-bg-base'}`}
           >
-            {pending ? 'Working…' : confirmLabel}
+            {pending ? t.common.working : confirmLabel}
           </button>
         </div>
       </div>

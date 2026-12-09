@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { put } from '@vercel/blob'
 import { prisma } from '@/lib/db'
 import { recordEvent } from '@/lib/doc-events'
+import { DOCS_EMAIL_FROM, siteUrl } from '@/lib/site-url'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,7 +59,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       try {
         const { Resend } = await import('resend')
         const resend = new Resend(process.env.RESEND_API_KEY)
-        const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
+        const fromEmail = DOCS_EMAIL_FROM
         const to = process.env.SUPPORT_EMAIL_TO || process.env.CONTACT_EMAIL_TO || 'admin@easecity.hk'
         const lang = quote.language || 'en'
         const subject = lang === 'en' ? `Signed quote returned — ${quote.number}` : `已簽報價單已回傳 — ${quote.number}`
@@ -66,7 +67,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
           from: fromEmail,
           to: [to],
           subject,
-          html: `<p>Client <strong>${quote.clientName}</strong> (${quote.clientEmail ?? 'no email'}) returned a signed PDF for quote <strong>${quote.number}</strong>.</p><p><a href="${blob.url}">Download signed PDF</a> · <a href="${process.env.NEXT_PUBLIC_SITE_URL || ''}/admin/quotes/${quote.id}">Open in admin</a></p>`,
+          html: `<p>Client <strong>${quote.clientName}</strong> (${quote.clientEmail ?? 'no email'}) returned a signed PDF for quote <strong>${quote.number}</strong>.</p><p><a href="${blob.url}">Download signed PDF</a> · <a href="${siteUrl()}/admin/quotes/${quote.id}">Open in admin</a></p>`,
         })
       } catch (e) {
         console.error('[signed-pdf] notify failed:', e)

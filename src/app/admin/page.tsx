@@ -6,6 +6,7 @@ import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import dynamic from 'next/dynamic'
+import { getAdminT } from '@/lib/admin-lang'
 
 const RevenueChart = dynamic(
   () => import('@/components/admin/charts/RevenueChart').then((m) => m.RevenueChart),
@@ -22,6 +23,8 @@ export default async function AdminDashboardPage() {
   if (!session?.user || !isAdmin(session.user.role)) {
     redirect('/dashboard')
   }
+  const { lang, t } = getAdminT()
+  const td = t.dashboard
 
   const now = new Date()
   const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000)
@@ -58,20 +61,20 @@ export default async function AdminDashboardPage() {
     <div className="space-y-6">
       <div>
         <p className="label-mono mb-2 text-signal">ADMIN.OVERVIEW</p>
-        <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Dashboard</h1>
-        <p className="mt-1 text-sm text-text-secondary">System overview</p>
+        <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{td.title}</h1>
+        <p className="mt-1 text-sm text-text-secondary">{td.subtitle}</p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Total Users" value={totalUsers} sub={`+${recentUsers} this week`} />
-        <StatCard label="Total Orders" value={totalOrders} />
-        <StatCard label="Revenue" value={`$${totalRevenue.toFixed(2)}`} sub="Last 30 days" />
-        <StatCard label="Contact Forms" value={totalContacts} />
+        <StatCard label={td.users} value={totalUsers} sub={td.usersSub(recentUsers)} />
+        <StatCard label={td.orders} value={totalOrders} />
+        <StatCard label={td.revenue} value={`$${totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} sub={td.revenueSub} />
+        <StatCard label={td.contacts} value={totalContacts} />
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <RevenueChart data={dailyRevenue} />
-        <OrdersChart data={dailyRevenue} />
+        <RevenueChart data={dailyRevenue} title={td.revenueChart} locale={lang === 'zh' ? 'zh-HK' : 'en-GB'} />
+        <OrdersChart data={dailyRevenue} title={td.ordersChart} locale={lang === 'zh' ? 'zh-HK' : 'en-GB'} />
       </div>
     </div>
   )

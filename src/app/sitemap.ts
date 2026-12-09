@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next'
+import { canonicalUrl } from '@/lib/site-url'
 
-const BASE_URL = process.env.NEXTAUTH_URL || 'https://easecity.hk'
+const BASE_URL = canonicalUrl()
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticPages = [

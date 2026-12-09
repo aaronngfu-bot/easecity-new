@@ -13,6 +13,7 @@ import { invoiceEmailHtml } from '@/lib/commerce-emails'
 import { invoiceDueDays } from '@/lib/payment-terms'
 import { recordEvent, staffActor } from '@/lib/doc-events'
 import type { Language } from '@/i18n/translations'
+import { DOCS_EMAIL_FROM, siteUrl } from '@/lib/site-url'
 
 /**
  * Invoice server actions (admin). An invoice is what a client pays against
@@ -27,7 +28,7 @@ async function assertAdmin() {
 }
 
 function siteBase(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000'
+  return siteUrl()
 }
 
 export interface InvoiceInput {
@@ -200,7 +201,7 @@ export async function sendInvoice(id: string) {
     const { Resend } = await import('resend')
     const { invoicePdfFromRecord } = await import('@/lib/invoice-pdf')
     const resend = new Resend(process.env.RESEND_API_KEY)
-    const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
+    const fromEmail = DOCS_EMAIL_FROM
     const pdf = await invoicePdfFromRecord(invoice, { language: language === 'en' ? 'en' : 'zh' })
     const sent = await resend.emails.send({
       from: fromEmail,

@@ -6,88 +6,99 @@ import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import Link from 'next/link'
-import { ReceiptRowActions } from '@/components/admin/ReceiptRowActions'
+import { formatMoney } from '@/lib/line-items'
+import { creators } from '@/lib/doc-events'
+import { receiptMethod } from '@/lib/receipt-meta'
+import { getAdminT } from '@/lib/admin-lang'
+import { adminDate } from '@/lib/admin-i18n'
+import { StatusBadge } from '@/components/admin/DocStatus'
+import { ReceiptActions } from '@/components/admin/ReceiptActions'
 
 /**
  * Admin receipts list. Stripe payments create receipts automatically
- * (webhook); offline settlements are issued manually from here.
+ * (webhook); offline settlements are issued from an invoice, quote or order,
+ * or created here.
  */
+const th = 'px-4 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted'
+
 export default async function AdminReceiptsPage() {
   const session = await getServerSession(authOptions)
-  if (!session?.user || !isAdmin(session.user.role)) {
-    redirect('/dashboard')
-  }
+  if (!session?.user || !isAdmin(session.user.role)) redirect('/dashboard')
+  const { lang, t } = getAdminT()
 
-  const receipts = await prisma.receipt.findMany({
-    orderBy: { issuedAt: 'desc' },
-  })
-
-  const money = (cents: number, currency: string) =>
-    `${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} ${currency.toUpperCase()}`
+  const receipts = await prisma.receipt.findMany({ orderBy: { issuedAt: 'desc' } })
+  const createdBy = await creators('receipt', receipts.map((r) => r.id))
+  const valid = receipts.filter((r) => r.status !== 'void')
+  const [invoices, quotes] = await Promise.all([
+    prisma.invoice.findMany({ where: { id: { in: receipts.flatMap((r) => (r.invoiceId ? [r.invoiceId] : [])) } }, select: { id: true, number: true } }),
+    prisma.quote.findMany({ where: { id: { in: receipts.flatMap((r) => (r.quoteId ? [r.quoteId] : [])) } }, select: { id: true, number: true } }),
+  ])
+  const invoiceNo = new Map(invoices.map((i) => [i.id, i.number]))
+  const quoteNo = new Map(quotes.map((q) => [q.id, q.number]))
 
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="label-mono mb-2 text-signal">ADMIN.RECEIPTS</p>
-          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">Receipts</h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            {receipts.length} issued · Stripe payments are receipted automatically; invoices get theirs from the invoice row
-          </p>
+          <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{t.receipt.listTitle}</h1>
+          <p className="mt-1 text-sm text-text-secondary">{t.receipt.summary(valid.length)}</p>
         </div>
         <Link
           href="/admin/receipts/new"
           className="rounded-lg border border-signal/40 bg-signal/15 px-4 py-2 text-sm font-medium text-signal transition-colors hover:bg-signal/25"
         >
-          + New receipt
+          {t.receipt.newReceipt}
         </Link>
       </div>
 
       <div className="overflow-hidden rounded-lg border border-border bg-bg-surface">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[840px]">
+          <table className="w-full min-w-[1000px]">
             <thead>
               <tr className="border-b border-border bg-bg-void/80">
-                <th className="px-5 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted">Number</th>
-                <th className="px-5 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted">Client</th>
-                <th className="px-5 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted">Amount</th>
-                <th className="px-5 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted">Source</th>
-                <th className="px-5 py-3 text-left font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted">Issued</th>
-                <th className="px-5 py-3 text-right font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-text-muted">Actions</th>
+                <th className={th}>{t.receipt.col.receipt}</th>
+                <th className={th}>{t.common.client}</th>
+                <th className={`${th} text-right`}>{t.common.amount}</th>
+                <th className={th}>{t.receipt.col.method}</th>
+                <th className={th}>{t.common.status}</th>
+                <th className={th}>{t.receipt.received}</th>
+                <th className={`${th} text-right`}>{t.common.actions}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {receipts.map((r) => (
-                <tr key={r.id} className="transition-colors hover:bg-bg-void/60">
-                  <td className="px-5 py-4 font-mono text-xs text-text-primary">
-                    <Link href={`/admin/receipts/${r.id}`} className="hover:text-signal">{r.number}</Link>
-                  </td>
-                  <td className="px-5 py-4">
-                    <p className="text-sm text-text-primary">{r.clientName}</p>
-                    <p className="text-xs text-text-muted">{r.clientEmail || '—'}</p>
-                  </td>
-                  <td className="px-5 py-4 text-sm text-text-primary">{money(r.amount, r.currency)}</td>
-                  <td className="px-5 py-4">
-                    <span className="rounded-sm border border-border bg-bg-elevated px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-text-muted">
-                      {r.source}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4 text-sm text-text-secondary">
-                    {new Date(r.issuedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                  </td>
-                  <td className="px-5 py-4 text-right">
-                    <ReceiptRowActions id={r.id} clientEmail={r.clientEmail} />
-                  </td>
-                </tr>
-              ))}
+              {receipts.map((r) => {
+                const ref = (r.invoiceId && invoiceNo.get(r.invoiceId)) || (r.quoteId && quoteNo.get(r.quoteId)) || null
+                const isVoid = r.status === 'void'
+                return (
+                  <tr key={r.id} className={`transition-colors hover:bg-bg-void/60 ${isVoid ? 'opacity-60' : ''}`}>
+                    <td className="px-4 py-4">
+                      <Link href={`/admin/receipts/${r.id}`} className={`font-mono text-xs text-text-primary hover:text-signal ${isVoid ? 'line-through' : ''}`}>{r.number}</Link>
+                      {ref && <p className="mt-0.5 font-mono text-[11px] text-text-muted">{ref}</p>}
+                    </td>
+                    <td className="px-4 py-4">
+                      <p className="text-sm text-text-primary">{r.clientName}</p>
+                      <p className="text-xs text-text-muted">{r.clientEmail || '—'}</p>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-4 text-right text-sm tabular-nums text-text-primary">
+                      {r.currency.toUpperCase()} {formatMoney(r.amount)}
+                    </td>
+                    <td className="px-4 py-4 text-xs text-text-secondary">{t.methods[receiptMethod(r)] ?? receiptMethod(r)}</td>
+                    <td className="px-4 py-4"><StatusBadge kind="receipt" status={r.status} lang={lang} /></td>
+                    <td className="whitespace-nowrap px-4 py-4">
+                      <p className="text-sm text-text-secondary">{adminDate(r.issuedAt, lang)}</p>
+                      <p className="text-xs text-text-muted">{createdBy.get(r.id) ?? (r.source === 'stripe' ? t.receipt.sourceStripe : '—')}</p>
+                    </td>
+                    <td className="px-4 py-4 text-right">
+                      <ReceiptActions id={r.id} number={r.number} status={r.status} clientEmail={r.clientEmail} variant="row" />
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
-        {receipts.length === 0 && (
-          <div className="p-8 text-center text-sm text-text-muted">
-            No receipts yet — issue one from a paid invoice, or create one here
-          </div>
-        )}
+        {receipts.length === 0 && <div className="p-8 text-center text-sm text-text-muted">{t.receipt.empty}</div>}
       </div>
     </div>
   )

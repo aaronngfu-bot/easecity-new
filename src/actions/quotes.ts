@@ -16,6 +16,7 @@ import { currentTermsSnapshot } from '@/lib/company-details'
 import { issuerColumns, type IssuerInput } from '@/lib/doc-issuer'
 import { recordEvent, staffActor } from '@/lib/doc-events'
 import type { Language } from '@/i18n/translations'
+import { DOCS_EMAIL_FROM, siteUrl } from '@/lib/site-url'
 
 /**
  * Quote server actions. Admin side: create/update/send/cancel. Customer
@@ -60,7 +61,7 @@ function formatMoney(cents: number, currency: string): string {
 }
 
 function siteBase(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000'
+  return siteUrl()
 }
 
 function paymentTermsColumns(input: { paymentTermsKind?: string; paymentTermsCustom?: string }) {
@@ -243,7 +244,7 @@ export async function sendQuote(id: string) {
     const { Resend } = await import('resend')
     const { quotePdfFromRecord } = await import('@/lib/quote-pdf')
     const resend = new Resend(process.env.RESEND_API_KEY)
-    const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
+    const fromEmail = DOCS_EMAIL_FROM
 
     // Print-and-sign copy: client signature block blank; our signatory and
     // chop as issued. PDFs are English-only by default.

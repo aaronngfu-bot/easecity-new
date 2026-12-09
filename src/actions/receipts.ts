@@ -11,6 +11,7 @@ import { recordEvent, staffActor } from '@/lib/doc-events'
 import { receiptEmailHtml } from '@/lib/commerce-emails'
 import { EMAIL_RE, lineItemsTotal, parseLineItems, readLineItems, type LineItem } from '@/lib/line-items'
 import type { Language } from '@/i18n/translations'
+import { DOCS_EMAIL_FROM, siteUrl } from '@/lib/site-url'
 
 /**
  * Receipt server actions (admin side). Receipts are auto-issued by the
@@ -23,7 +24,7 @@ function formatMoney(cents: number, currency: string): string {
 }
 
 function siteBase(): string {
-  return process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXTAUTH_URL || 'http://localhost:3000'
+  return siteUrl()
 }
 
 async function assertAdmin() {
@@ -57,7 +58,7 @@ export async function issueManualReceipt(input: {
   if (input.invoiceId) {
     const invoice = await prisma.invoice.findUnique({ where: { id: input.invoiceId } })
     if (!invoice) throw new Error('Invoice not found')
-    if (await prisma.receipt.findFirst({ where: { invoiceId: invoice.id }, select: { id: true } })) {
+    if (await prisma.receipt.findFirst({ where: { invoiceId: invoice.id, status: { not: 'void' } }, select: { id: true } })) {
       throw new Error('This invoice already has a receipt')
     }
     clientName = invoice.clientName
@@ -180,7 +181,7 @@ export async function deleteReceipt(id: string) {
 
 /** Re-emails the receipt link to the client. */
 export async function emailReceipt(id: string) {
-  await assertAdmin()
+  const session = await assertAdmin()
   const receipt = await prisma.receipt.findUnique({ where: { id } })
   if (!receipt) throw new Error('Receipt not found')
   if (!receipt.clientEmail) throw new Error('Receipt has no client email — copy the link manually')
@@ -199,10 +200,45 @@ export async function emailReceipt(id: string) {
   if (process.env.RESEND_API_KEY) {
     const { Resend } = await import('resend')
     const resend = new Resend(process.env.RESEND_API_KEY)
-    const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
+    const fromEmail = DOCS_EMAIL_FROM
     const sent = await resend.emails.send({ from: fromEmail, to: [receipt.clientEmail], subject, html })
     if (sent.error) throw new Error(`Email failed: ${sent.error.message}`)
   }
+  await recordEvent('receipt', id, 'emailed', staffActor(session),
+    process.env.RESEND_API_KEY ? `Emailed to ${receipt.clientEmail}` : `Email not configured (${receipt.clientEmail})`)
 
   return { ok: true, url }
+}
+
+/** The client's receipt link (copy / open). */
+export async function receiptLink(id: string) {
+  await assertAdmin()
+  const receipt = await prisma.receipt.findUnique({ where: { id }, select: { accessToken: true } })
+  if (!receipt) throw new Error('Receipt not found')
+  return { url: `${siteBase()}/receipt/${id}?token=${encodeURIComponent(receipt.accessToken)}` }
+}
+
+/** Voids a receipt — kept on record, no longer valid; the invoice it settled
+ *  goes back to unpaid. Prefer this to deleting one the client has. */
+export async function voidReceipt(id: string) {
+  const session = await assertAdmin()
+  const receipt = await prisma.receipt.findUnique({ where: { id } })
+  if (!receipt) throw new Error('Receipt not found')
+  if (receipt.status === 'void') return { ok: true }
+  // Receipt.orderId is unique: release it so a replacement can be issued,
+  // keeping the order's line items on the voided receipt.
+  let items = receipt.items
+  if (!items && receipt.orderId && !receipt.invoiceId && !receipt.quoteId) {
+    items = (await prisma.order.findUnique({ where: { id: receipt.orderId }, select: { items: true } }))?.items ?? null
+  }
+  await prisma.receipt.update({ where: { id }, data: { status: 'void', orderId: null, items } })
+  if (receipt.invoiceId) {
+    await prisma.invoice.updateMany({ where: { id: receipt.invoiceId, status: 'paid' }, data: { status: 'sent' } })
+    await recordEvent('invoice', receipt.invoiceId, 'status', staffActor(session), `Receipt ${receipt.number} voided — back to unpaid`)
+  }
+  await recordEvent('receipt', id, 'voided', staffActor(session), null)
+  revalidatePath('/admin/receipts')
+  revalidatePath(`/admin/receipts/${id}`)
+  revalidatePath('/admin/invoices')
+  return { ok: true }
 }

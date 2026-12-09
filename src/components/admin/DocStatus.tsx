@@ -1,7 +1,10 @@
+import { adminT, type AdminLang } from '@/lib/admin-i18n'
+
 /**
- * Status badges for quotes and invoices, with what each status means for
- * staff (tooltip). Shared by list and detail pages.
+ * Status badges for quotes, invoices, orders and receipts, with what each
+ * status means for staff (tooltip). Shared by list and detail pages.
  */
+export type DocKind = 'quote' | 'invoice' | 'order' | 'receipt'
 type Tone = 'muted' | 'info' | 'warn' | 'ok' | 'danger'
 
 const TONE: Record<Tone, string> = {
@@ -12,22 +15,11 @@ const TONE: Record<Tone, string> = {
   danger: 'bg-status-danger/10 text-status-danger border-status-danger/25',
 }
 
-const QUOTE: Record<string, { label: string; tone: Tone; hint: string }> = {
-  draft: { label: 'Draft 草稿', tone: 'muted', hint: 'Not sent to the client yet' },
-  sent: { label: 'Sent 已發送', tone: 'info', hint: 'Waiting for the client to accept' },
-  confirmed: { label: 'Accepted 已接納', tone: 'warn', hint: 'Accepted — deliver the work, then invoice' },
-  converted: { label: 'Invoiced 已開票', tone: 'warn', hint: 'An invoice has been raised from this quote' },
-  paid: { label: 'Paid 已付款', tone: 'ok', hint: 'Payment received and receipt issued' },
-  cancelled: { label: 'Cancelled 已取消', tone: 'danger', hint: 'Cancelled — no further action' },
-  expired: { label: 'Expired 已過期', tone: 'muted', hint: 'Past its valid-until date without acceptance' },
-}
-
-const INVOICE: Record<string, { label: string; tone: Tone; hint: string }> = {
-  draft: { label: 'Draft 草稿', tone: 'muted', hint: 'Not sent to the client yet' },
-  sent: { label: 'Sent 已發送', tone: 'info', hint: 'Waiting for payment' },
-  overdue: { label: 'Overdue 逾期', tone: 'danger', hint: 'Past its due date and unpaid' },
-  paid: { label: 'Paid 已付款', tone: 'ok', hint: 'Paid — receipt issued' },
-  void: { label: 'Void 作廢', tone: 'muted', hint: 'Voided — not payable' },
+const TONES: Record<DocKind, Record<string, Tone>> = {
+  quote: { draft: 'muted', sent: 'info', confirmed: 'warn', converted: 'warn', paid: 'ok', cancelled: 'danger', expired: 'muted' },
+  invoice: { draft: 'muted', sent: 'info', overdue: 'danger', paid: 'ok', void: 'muted' },
+  order: { created: 'muted', pending_payment: 'warn', paid: 'ok', fulfilled: 'info', completed: 'ok', expired: 'muted', cancelled: 'danger', refunded: 'muted' },
+  receipt: { issued: 'ok', void: 'muted' },
 }
 
 /** Quote status, with "expired" derived from the valid-until date. */
@@ -41,16 +33,21 @@ export function invoiceDisplayStatus(status: string, dueDate: Date | null): stri
   return status
 }
 
-export function StatusBadge({ kind, status, size = 'sm' }: { kind: 'quote' | 'invoice'; status: string; size?: 'sm' | 'md' }) {
-  const meta = (kind === 'quote' ? QUOTE : INVOICE)[status] ?? { label: status, tone: 'muted' as Tone, hint: '' }
+export function statusLabel(kind: DocKind, status: string, lang: AdminLang): [string, string] {
+  return adminT(lang).status[kind]?.[status] ?? [status.replace(/_/g, ' '), '']
+}
+
+export function StatusBadge({ kind, status, lang, size = 'sm' }: { kind: DocKind; status: string; lang: AdminLang; size?: 'sm' | 'md' }) {
+  const [label, hint] = statusLabel(kind, status, lang)
+  const tone = TONES[kind][status] ?? 'muted'
   const sz = size === 'md' ? 'px-2 py-1 text-[11px]' : 'px-1.5 py-0.5 text-[10px]'
   return (
-    <span title={meta.hint} className={`inline-block whitespace-nowrap rounded-sm border font-mono uppercase tracking-[0.12em] ${sz} ${TONE[meta.tone]}`}>
-      {meta.label}
+    <span title={hint} className={`inline-block whitespace-nowrap rounded-sm border font-mono uppercase tracking-[0.12em] ${sz} ${TONE[tone]}`}>
+      {label}
     </span>
   )
 }
 
-export function statusHint(kind: 'quote' | 'invoice', status: string): string {
-  return (kind === 'quote' ? QUOTE : INVOICE)[status]?.hint ?? ''
+export function statusHint(kind: DocKind, status: string, lang: AdminLang): string {
+  return statusLabel(kind, status, lang)[1]
 }

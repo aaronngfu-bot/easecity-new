@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useLanguage } from '@/context/LanguageContext'
+import { toAdminLang, type AdminLang } from '@/lib/admin-i18n'
 import { SkipLink } from '@/components/a11y/SkipLink'
 
 const NAV = [
@@ -19,8 +21,37 @@ const NAV = [
   { href: '/admin/logs', key: 'logs' as const, icon: '◆' },
 ]
 
+/** EN / 繁中 for the console. Server-rendered admin pages read the cookie, so
+ *  it is written before the refresh rather than left to the provider's effect. */
+function AdminLangSwitch({ label }: { label: string }) {
+  const router = useRouter()
+  const { language, setLanguage } = useLanguage()
+  const current = toAdminLang(language)
+  const choose = (next: AdminLang) => {
+    if (next === current) return
+    document.cookie = `easecity-lang=${next}; path=/; max-age=31536000; samesite=lax`
+    setLanguage(next)
+    router.refresh()
+  }
+  return (
+    <div role="group" aria-label={label} className="inline-flex rounded-md border border-border p-0.5 text-xs">
+      {([['en', 'EN'], ['zh', '繁中']] as const).map(([l, text]) => (
+        <button
+          key={l}
+          type="button"
+          onClick={() => choose(l)}
+          aria-pressed={current === l}
+          className={`min-h-7 rounded px-2.5 transition-colors ${current === l ? 'bg-signal/15 text-signal' : 'text-text-muted hover:text-text-primary'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function AdminChrome({ children }: { children: React.ReactNode }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
 
   return (
     <div className="flex h-screen overflow-hidden bg-bg-void text-text-primary">
@@ -87,6 +118,7 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-3">
+            <AdminLangSwitch label={toAdminLang(language) === 'zh' ? '語言' : 'Language'} />
             <div className="flex items-center gap-2 rounded-sm border border-signal/25 bg-signal/10 px-2.5 py-1">
               <div className="h-1.5 w-1.5 rounded-full bg-signal animate-signal-pulse" aria-hidden="true" />
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-signal">

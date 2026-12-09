@@ -58,6 +58,7 @@ interface BaseDoc {
 const INK = rgb(0.06, 0.07, 0.07)
 const MUTED = rgb(0.42, 0.44, 0.44)
 const HAIR = rgb(0.72, 0.74, 0.74)
+const VOID_RED = rgb(0.75, 0.12, 0.12)
 const TEAL_ACCENT = rgb(0.0, 0.49, 0.44)
 const HAIR_DARK = rgb(0.15, 0.16, 0.16)
 
@@ -98,6 +99,7 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     footerInvoice: 'System-issued electronic record, valid without physical seal (Cap. 553).',
     receipt: 'OFFICIAL RECEIPT', receiptCjk: '',
     quotationNo: 'Quotation No.', dateOfIssue: 'Date of Issue', validUntil: 'Valid Until',
+    voidMark: 'VOID', voidNote: 'This receipt has been cancelled and is no longer valid.',
     receiptNo: 'Receipt No.', inRespectOf: 'In respect of Quotation',
     preparedFor: 'Prepared for', receivedFrom: 'Received with thanks from',
     description: 'Description', qty: 'Qty', unitPrice: 'Unit Price', amount: 'Amount',
@@ -131,6 +133,7 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     footerInvoice: '本發票為系統電子發出，根據《電子交易條例》無需蓋章。',
     receipt: '正式收據', receiptCjk: '',
     quotationNo: '報價單編號', dateOfIssue: '發出日期', validUntil: '有效期至',
+    voidMark: '已作廢', voidNote: '此收據已作廢，不再有效。',
     receiptNo: '收據編號', inRespectOf: '相關報價單',
     preparedFor: '客戶', receivedFrom: '茲收到',
     description: '項目說明', qty: '數量', unitPrice: '單價', amount: '金額',
@@ -1028,6 +1031,7 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   language?: 'en' | 'zh' | 'zh-CN'
   withChop?: boolean // draw the scanned company chop beside the issued-by block
   chopUrlOverride?: string | null // test/preview: draw chop from this data URI instead of the SiteSetting URL
+  voided?: boolean
 }): Promise<Uint8Array> {
   const { number, clientName, clientEmail, currency, items, issuedAt, source, quoteNumber, invoiceNumber, paymentMethod } = opts
   const lang: PdfLanguage = opts.language === 'zh' || opts.language === 'zh-CN' ? 'zh' : 'en'
@@ -1099,6 +1103,17 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   const chopUrl = opts.chopUrlOverride ?? company.companyChopUrl
   if (opts.withChop && chopUrl) {
     await drawCompanyChop(doc, page, chopUrl, 300, issued - 15)
+  }
+
+  if (opts.voided) {
+    const mark = L(lang, 'voidMark')
+    const size = 30
+    const w = ctx.textWidth(mark, size, true)
+    const bx = 541 - w - 28
+    const by = 662 + lift - 24
+    page.drawRectangle({ x: bx, y: by, width: w + 28, height: size + 14, borderColor: VOID_RED, borderWidth: 2 })
+    ctx.draw(page, mark, bx + 14, by + 11, size, { bold: true, color: VOID_RED })
+    ctx.draw(page, L(lang, 'voidNote'), 541, by - 14, 8.5, { color: VOID_RED, alignRight: 541 })
   }
 
   drawFooters(doc, ctx, lang, number, L(lang, 'footerReceipt'))
