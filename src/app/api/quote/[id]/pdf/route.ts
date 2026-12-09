@@ -3,53 +3,45 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
-import { buildQuotePdf } from '@/lib/pdf-docs'
+import { quotePdfFromRecord } from '@/lib/quote-pdf'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * GET /api/quote/[id]/pdf?token=…
+ * GET /api/quote/[id]/pdf?token=…[&lang=zh][&chop=0|1][&download=1]
  * Serves the quote as a generated PDF. Auth: magic-link token OR admin
- * session. Signed quotes embed the customer's hand-drawn signature.
+ * session. Signed quotes embed the customer's hand-drawn signature; our
+ * signatory and chop come from the quote's issuer fields. Only an admin may
+ * override the chop with `chop=` — a client always gets what was issued.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const token = new URL(req.url).searchParams.get('token')
+  const search = new URL(req.url).searchParams
+  const token = search.get('token')
 
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  let authed = !!token && token === quote.quoteToken
-  if (!authed) {
+  const byToken = !!token && token === quote.quoteToken
+  let admin = false
+  if (!byToken) {
     const session = await getServerSession(authOptions)
-    authed = !!session?.user && isAdmin(session.user.role)
+    admin = !!session?.user && isAdmin(session.user.role)
   }
-  if (!authed) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  if (!byToken && !admin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-  const pdf = await buildQuotePdf({
-    // PDFs are English-only by default; pass language explicitly when a
-    // client specifically asks for another language version.
-    // Chop version (&chop=1): stamps the scanned company chop for clients
-    // whose procurement rules require a stamped copy (gov/edu common).
-    withChop: new URL(req.url).searchParams.get('chop') === '1',
-    number: quote.number,
-    clientName: quote.clientName,
-    clientEmail: quote.clientEmail,
-    currency: quote.currency,
-    items: JSON.parse(quote.items),
-    notes: quote.notes,
-    issuedAt: quote.createdAt,
-    validUntil: quote.validUntil,
-    signature: quote.signaturePng && quote.signerName && quote.signedAt
-      ? { pngDataUri: quote.signaturePng, signerName: quote.signerName, signedAt: quote.signedAt }
-      : null,
+  const chopParam = search.get('chop')
+  const pdf = await quotePdfFromRecord(quote, {
+    language: search.get('lang') === 'zh' ? 'zh' : 'en',
+    withChop: admin && (chopParam === '0' || chopParam === '1') ? chopParam === '1' : undefined,
   })
 
+  const disposition = search.get('download') === '1' ? 'attachment' : 'inline'
   return new NextResponse(Buffer.from(pdf), {
     status: 200,
     headers: {
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `inline; filename="${quote.number}.pdf"`,
+      'Content-Disposition': `${disposition}; filename="${quote.number}.pdf"`,
       'Cache-Control': 'no-store',
     },
   })

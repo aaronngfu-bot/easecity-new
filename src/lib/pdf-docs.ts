@@ -1,8 +1,9 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib'
+import { LineCapStyle, PDFDocument, rgb, StandardFonts } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { getCompanyPayDetails, type CompanyPayDetails, DEFAULT_TERMS_EN, DEFAULT_TERMS_ZH } from '@/lib/company-details'
+import { descriptionTitle, splitDescription } from '@/lib/quote-description'
 
 /**
  * Server-side PDF generation for quotes and receipts.
@@ -19,7 +20,10 @@ import { getCompanyPayDetails, type CompanyPayDetails, DEFAULT_TERMS_EN, DEFAULT
  * (subset on embed, output stays small).
  */
 
-const FONT_PATH = path.join(process.cwd(), 'src/assets/fonts/NotoSansTC-Regular.otf')
+// TrueType (glyf) outlines, converted from Noto's CFF .otf with fontTools.
+// pdf-lib always declares embedded fonts as CIDFontType2 (TrueType); a CFF
+// file under that type renders as wrong glyphs in MuPDF-based viewers.
+const FONT_PATH = path.join(process.cwd(), 'src/assets/fonts/NotoSansTC-Regular.ttf')
 let fontCache: Uint8Array | null = null
 function cjkFontBytes(): Uint8Array {
   if (!fontCache) fontCache = new Uint8Array(fs.readFileSync(FONT_PATH))
@@ -92,12 +96,14 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     receipt: 'OFFICIAL RECEIPT', receiptCjk: '',
     quotationNo: 'Quotation No.', dateOfIssue: 'Date of Issue', validUntil: 'Valid Until',
     receiptNo: 'Receipt No.', inRespectOf: 'In respect of Quotation',
-    preparedFor: 'Prepared for', receivedFrom: 'Received with thanks from',
+    preparedFor: 'Prepared for', preparedBy: 'Prepared by', receivedFrom: 'Received with thanks from',
     description: 'Description', qty: 'Qty', unitPrice: 'Unit Price', amount: 'Amount',
-    subtotal: 'Subtotal', totalDue: 'Total Due',
+    total: 'Total',
     notes: 'Notes', paymentTerms: 'Payment Terms', bank: 'Bank',
     accountName: 'Account Name', accountNumber: 'Account Number',
     paymentBankDetails: 'Payment & Bank Details', terms: 'Terms & Conditions',
+    fpsId: 'FPS ID', paymentRef: 'Payment Reference',
+    onlinePayment: 'Online Payment', onlinePaymentValue: 'Card, via your quote link',
     accepted: 'Accepted & Approved', onBehalf: 'For and on behalf of',
     signature: 'Signature', authorisedSignature: 'Authorised Signature',
     nameLine: 'Name:', authorisedRep: 'Authorised Representative',
@@ -105,12 +111,13 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     dateSlash: 'Date /',
     beingPaymentOf: 'Being payment of', amountReceived: 'Amount Received',
     breakdown: 'Breakdown', issuedBy: 'Issued by',
-    // Footer note lines. Both EN and CJK carry the retention requirement —
-    // IRD PAM 60(C): electronic business records must be kept for 7 years
-    // (IRO s.51C) and are valid without a physical seal (Cap. 553).
-    footerQuoteSigned: 'System-issued electronic record — valid without physical seal (Cap. 553). Retain for 7 years.',
-    footerQuoteBlank: 'Please sign and return a scanned copy, or confirm online via your quote link. Retain for 7 years.',
-    footerReceipt: 'System-issued electronic record — valid without physical seal (Cap. 553). Retain for 7 years.',
+    // Footer note lines. Only the receipt carries the 7-year retention line —
+    // IRD PAM 60(C) / IRO s.51C is the payer's bookkeeping duty; a quote is
+    // not a business record for the client. Cap. 553: valid without a seal.
+    footerQuoteSigned: 'System-issued electronic record, valid without physical seal (Cap. 553).',
+    footerQuoteBlank: 'Please sign and return a scanned copy, or confirm online via your quote link.',
+    footerReceipt: 'System-issued electronic record, valid without physical seal (Cap. 553). Retain for 7 years.',
+    pageOf: 'Page {n} of {t}',
     methodStripe: 'Online payment (Stripe)', methodBank: 'Bank transfer / offline payment',
     methodFps: 'FPS', methodAlipay: 'AlipayHK', methodWechat: 'WeChat Pay', methodCash: 'Cash', methodCheque: 'Cheque',
   },
@@ -119,12 +126,14 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     receipt: '正式收據', receiptCjk: '',
     quotationNo: '報價單編號', dateOfIssue: '發出日期', validUntil: '有效期至',
     receiptNo: '收據編號', inRespectOf: '相關報價單',
-    preparedFor: '客戶', receivedFrom: '茲收到',
+    preparedFor: '客戶', preparedBy: '負責人', receivedFrom: '茲收到',
     description: '項目說明', qty: '數量', unitPrice: '單價', amount: '金額',
-    subtotal: '小計', totalDue: '應付總額',
+    total: '總額',
     notes: '備註', paymentTerms: '付款條款', bank: '銀行',
     accountName: '帳戶名稱', accountNumber: '帳戶號碼',
     paymentBankDetails: '付款及銀行資料', terms: '條款及細則',
+    fpsId: '轉數快識別碼', paymentRef: '付款參考編號',
+    onlinePayment: '網上付款', onlinePaymentValue: '經報價連結以信用卡付款',
     accepted: '客戶確認及批准', onBehalf: '公司授權代表',
     signature: '簽署', authorisedSignature: '授權簽署',
     nameLine: '姓名:', authorisedRep: '授權代表',
@@ -132,8 +141,9 @@ const COPY: Record<PdfLanguage, Record<string, string>> = {
     dateSlash: '日期:',
     beingPaymentOf: '款項性質', amountReceived: '已收金額',
     breakdown: '明細', issuedBy: '發出人',
-    footerQuoteSigned: '本文件為系統電子發出，根據《電子交易條例》無需蓋章，請保留7年。',
-    footerQuoteBlank: '請簽署後回傳掃描本，或經網上連結確認。請保留7年。',
+    footerQuoteSigned: '本文件為系統電子發出，根據《電子交易條例》無需蓋章。',
+    footerQuoteBlank: '請簽署後回傳掃描本，或經網上連結確認。',
+    pageOf: '第 {n} 頁，共 {t} 頁',
     footerReceipt: '本正式收據由系統電子發出，根據《電子交易條例》無需蓋章，請保留7年。',
     methodStripe: '網上付款（Stripe）', methodBank: '銀行轉帳或線下付款',
     methodFps: '轉數快（FPS）', methodAlipay: '支付寶香港', methodWechat: '微信支付',
@@ -158,20 +168,48 @@ interface Ctx {
   label: (page: import('pdf-lib').PDFPage, en: string, cjkText: string, x: number, y: number, size?: number, color?: ReturnType<typeof rgb>) => void
   /** Right-aligned variant: whole run ends at xRight. */
   labelRight: (page: import('pdf-lib').PDFPage, en: string, cjkText: string, xRight: number, y: number, size?: number, color?: ReturnType<typeof rgb>) => void
+  /** Mixed-script text: Latin runs in Helvetica, everything else in Noto. */
   draw: (page: import('pdf-lib').PDFPage, text: string, x: number, y: number, size: number, opts?: { bold?: boolean; color?: ReturnType<typeof rgb>; alignRight?: number }) => void
-  /** Script-aware font picker — Helvetica for Latin, Noto for CJK runs. */
-  pick: (text: string, bold?: boolean) => import('pdf-lib').PDFFont
-  wrap: (page: import('pdf-lib').PDFPage, text: string, x: number, y: number, maxWidth: number, size: number, opts?: { color?: ReturnType<typeof rgb>; lineHeight?: number }) => number
-  /** Line count a wrap() call will produce, for layout budgeting. */
+  /** Width of `text` as draw() would set it. */
+  textWidth: (text: string, size: number, bold?: boolean) => number
+  wrap: (page: import('pdf-lib').PDFPage, text: string, x: number, y: number, maxWidth: number, size: number, opts?: { color?: ReturnType<typeof rgb>; lineHeight?: number; bold?: boolean }) => number
+  /** Lines a wrap() call will produce, for layout budgeting. */
+  splitLines: (text: string, maxWidth: number, size: number, bold?: boolean) => string[]
   measureLines: (text: string, maxWidth: number, size: number) => number
   hasCJK: (text: string) => boolean
 }
 
-/** Word-aware greedy wrap: Latin words are never split mid-word (a long
- *  word wider than the column is hard-broken); CJK runs break per char.
- *  Module-level so paginated sections (T&C) can reuse it with ctx.pick. */
-function splitTextLines(text: string, maxWidth: number, size: number, pick: (s: string) => import('pdf-lib').PDFFont): string[] {
-  const widthOf = (s: string) => pick(s).widthOfTextAtSize(s, size)
+/** Characters Helvetica's WinAnsi encoding covers beyond ASCII / Latin-1. */
+const WINANSI_EXTRA = new Set(Array.from('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ'))
+function isLatinChar(ch: string): boolean {
+  const c = ch.charCodeAt(0)
+  return c < 0x80 || (c >= 0xa0 && c <= 0xff) || WINANSI_EXTRA.has(ch)
+}
+
+/** Splits text into same-font runs so Latin keeps Helvetica inside CJK lines. */
+function scriptRuns(text: string): { text: string; latin: boolean }[] {
+  const runs: { text: string; latin: boolean }[] = []
+  for (const ch of Array.from(text)) {
+    const latin = isLatinChar(ch)
+    const last = runs[runs.length - 1]
+    if (last && last.latin === latin) last.text += ch
+    else runs.push({ text: ch, latin })
+  }
+  return runs
+}
+
+const CJK_RE = /[\u3000-\u9fff\uff00-\uffef]/
+/** Closing punctuation that must not start a line (kinsoku) — it overhangs
+ *  the previous line instead. */
+const NO_LINE_START = new Set(Array.from('，。、；：？！）」』》〉】,.;:?!)'))
+/** Wrap units inside CJK text: a printable-ASCII run, a surrogate pair, or one char. */
+const WRAP_UNIT_RE = /[\x21-\x7e]+|[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g
+
+/** Greedy wrap. Latin words are never split mid-word; text containing CJK
+ *  breaks between any two characters (Latin runs inside it stay whole), so a
+ *  CJK run fills the current line instead of dropping to the next one. A
+ *  token wider than the column (URL) hard-breaks per character. */
+function splitTextLines(text: string, maxWidth: number, widthOf: (s: string) => number): string[] {
   const lines: string[] = []
   for (const para of text.split('\n')) {
     let line = ''
@@ -179,19 +217,23 @@ function splitTextLines(text: string, maxWidth: number, size: number, pick: (s: 
       if (!word) continue
       const candidate = line ? line + ' ' + word : word
       if (widthOf(candidate) <= maxWidth) { line = candidate; continue }
-      if (widthOf(word) > maxWidth) {
-        // Single token wider than the column (URL / CJK run): hard-break.
-        if (line) { lines.push(line); line = '' }
-        let chunk = ''
-        for (const ch of word) {
-          if (widthOf(chunk + ch) > maxWidth) { lines.push(chunk); chunk = ch }
-          else chunk += ch
-        }
-        line = chunk
-      } else {
-        lines.push(line)
+      if (!CJK_RE.test(word) && widthOf(word) <= maxWidth) {
+        if (line) lines.push(line)
         line = word
+        continue
       }
+      let chunk = line ? line + ' ' : ''
+      for (const unit of word.match(WRAP_UNIT_RE) ?? []) {
+        for (const piece of widthOf(unit) > maxWidth ? Array.from(unit) : [unit]) {
+          if (!chunk.trim() || widthOf(chunk + piece) <= maxWidth || NO_LINE_START.has(piece)) {
+            chunk += piece
+          } else {
+            lines.push(chunk.trimEnd())
+            chunk = piece
+          }
+        }
+      }
+      line = chunk
     }
     if (line) lines.push(line)
   }
@@ -200,20 +242,29 @@ function splitTextLines(text: string, maxWidth: number, size: number, pick: (s: 
 
 async function makeCtx(doc: PDFDocument): Promise<Ctx> {
   doc.registerFontkit(fontkit)
-  // subset: false — the subsetter's glyph map renders blank in some viewers
-  // (Chrome PDF viewer); full embed is ~5MB but streams fine and prints right.
-  const cjk = await doc.embedFont(cjkFontBytes(), { subset: false })
+  const cjk = await doc.embedFont(cjkFontBytes(), { subset: true })
   const helv = await doc.embedFont(StandardFonts.Helvetica)
   const helvBold = await doc.embedFont(StandardFonts.HelveticaBold)
 
-  const hasCJK = (text: string) => /[\u3000-\u9fff\uff00-\uffef\u2018\u2019\u201c\u201d]/.test(text)
-  const pick = (text: string, bold = false) =>
-    hasCJK(text) ? cjk : bold ? helvBold : helv
+  const hasCJK = (text: string) => !Array.from(text).every(isLatinChar)
+
+  const textWidth: Ctx['textWidth'] = (text, size, bold = false) =>
+    scriptRuns(text).reduce((w, r) => w + (r.latin ? (bold ? helvBold : helv) : cjk).widthOfTextAtSize(r.text, size), 0)
+
+  /** Noto TC ships one weight, so bold CJK runs are double-struck. */
+  const drawRuns = (page: import('pdf-lib').PDFPage, text: string, x: number, y: number, size: number, color: ReturnType<typeof rgb>, bold = false) => {
+    let cx = x
+    for (const r of scriptRuns(text)) {
+      const font = r.latin ? (bold ? helvBold : helv) : cjk
+      page.drawText(r.text, { x: cx, y, size, font, color })
+      if (bold && !r.latin) page.drawText(r.text, { x: cx + 0.3, y, size, font, color })
+      cx += font.widthOfTextAtSize(r.text, size)
+    }
+  }
 
   const draw: Ctx['draw'] = (page, text, x, y, size, opts = {}) => {
-    const f = pick(text, opts.bold)
-    const xx = opts.alignRight ? x - f.widthOfTextAtSize(text, size) : x
-    page.drawText(text, { x: xx, y, size, font: f, color: opts.color ?? INK })
+    const xx = opts.alignRight ? x - textWidth(text, size, opts.bold) : x
+    drawRuns(page, text, xx, y, size, opts.color ?? INK, opts.bold)
   }
 
   const label: Ctx['label'] = (page, en, cjkText, x, y, size = 8.5, color = MUTED) => {
@@ -222,7 +273,7 @@ async function makeCtx(doc: PDFDocument): Promise<Ctx> {
     // single-language label carries CJK in the en slot; Helvetica would
     // throw WinAnsi encode errors on it).
     if (!cjkText) {
-      page.drawText(en, { x, y, size, font: pick(en), color })
+      drawRuns(page, en, x, y, size, color)
       return
     }
     page.drawText(en + '  ', { x, y, size, font: helv, color })
@@ -233,9 +284,7 @@ async function makeCtx(doc: PDFDocument): Promise<Ctx> {
   /** Right-aligned trilingual label: the whole EN+CJK run ends at x. */
   const labelRight: Ctx['labelRight'] = (page, en, cjkText, xRight, y, size = 8.5, color = MUTED) => {
     if (!cjkText) {
-      const f = pick(en)
-      const w = f.widthOfTextAtSize(en, size)
-      page.drawText(en, { x: xRight - w, y, size, font: f, color })
+      drawRuns(page, en, xRight - textWidth(en, size), y, size, color)
       return
     }
     const enW = helv.widthOfTextAtSize(en + '  ', size)
@@ -245,13 +294,13 @@ async function makeCtx(doc: PDFDocument): Promise<Ctx> {
     if (cjkText) page.drawText(cjkText, { x: x + enW, y, size, font: cjk, color })
   }
 
-  const splitLines = (text: string, maxWidth: number, size: number): string[] =>
-    splitTextLines(text, maxWidth, size, pick)
+  const splitLines: Ctx['splitLines'] = (text, maxWidth, size, bold = false) =>
+    splitTextLines(text, maxWidth, (s) => textWidth(s, size, bold))
 
   const wrap: Ctx['wrap'] = (page, text, x, y, maxWidth, size, opts = {}) => {
     let cursorY = y
-    for (const line of splitLines(text, maxWidth, size)) {
-      page.drawText(line, { x, y: cursorY, size, font: pick(line), color: opts.color ?? INK })
+    for (const line of splitLines(text, maxWidth, size, opts.bold)) {
+      drawRuns(page, line, x, cursorY, size, opts.color ?? INK, opts.bold)
       cursorY -= opts.lineHeight ?? size * 1.55
     }
     return cursorY
@@ -261,14 +310,31 @@ async function makeCtx(doc: PDFDocument): Promise<Ctx> {
    *  before drawing (placement must never depend on render side effects). */
   const measureLines = (text: string, maxWidth: number, size: number) => splitLines(text, maxWidth, size).length
 
-  return { doc, cjk, helv, helvBold, label, labelRight, draw, wrap, measureLines, pick, hasCJK }
+  return { doc, cjk, helv, helvBold, label, labelRight, draw, textWidth, wrap, splitLines, measureLines, hasCJK }
 }
 
-/** Small vector contact icons (globe / phone / envelope) drawn as shapes —
- *  Noto CJK renders ☎✉ as tofu boxes, so glyph characters are never used.
- *  Shared by the letterhead contact row and the document footer. */
+/** Contact icons (globe / phone / envelope) as vector paths — Noto CJK
+ *  renders ☎✉ as tofu boxes, so glyph characters are never used. Paths are
+ *  the lucide-react icons used by the web quote page (24×24 grid, stroke 2),
+ *  so the PDF and the screen show the same marks at the same optical size. */
 type ContactIconKind = 'globe' | 'phone' | 'mail'
 
+const CONTACT_ICON_PATHS: Record<ContactIconKind, string[]> = {
+  globe: [
+    'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0z',
+    'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20',
+    'M2 12h20',
+  ],
+  phone: [
+    'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z',
+  ],
+  mail: [
+    'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+    'm22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7',
+  ],
+}
+
+/** Draws the icon in an s×s box whose left edge is x and vertical centre cy. */
 function drawContactIcon(
   page: import('pdf-lib').PDFPage,
   kind: ContactIconKind,
@@ -277,58 +343,83 @@ function drawContactIcon(
   s: number,
   color: ReturnType<typeof rgb>,
 ) {
-  if (kind === 'globe') {
-    page.drawCircle({ x: x + s / 2, y: cy, size: s / 2, borderColor: color, borderWidth: 0.8, opacity: 0, borderOpacity: 1 })
-    page.drawLine({ start: { x: x + s / 2, y: cy - s / 2 }, end: { x: x + s / 2, y: cy + s / 2 }, thickness: 0.6, color })
-    page.drawLine({ start: { x, y: cy }, end: { x: x + s, y: cy }, thickness: 0.6, color })
-  } else if (kind === 'phone') {
-    // torch/phone: vertical cylinder body + lens cap line at the top
-    page.drawRectangle({ x: x + s * 0.22, y: cy - s / 2, width: s * 0.56, height: s, borderColor: color, borderWidth: 0.8, opacity: 0, borderOpacity: 1 })
-    page.drawLine({ start: { x: x + s * 0.22, y: cy + s / 2 }, end: { x: x + s * 0.78, y: cy + s / 2 }, thickness: 1.4, color })
-  } else {
-    // envelope: rectangle + flap chevron
-    page.drawRectangle({ x, y: cy - s * 0.36, width: s, height: s * 0.72, borderColor: color, borderWidth: 0.8, opacity: 0, borderOpacity: 1 })
-    page.drawLine({ start: { x, y: cy + s * 0.22 }, end: { x: x + s / 2, y: cy - s * 0.06 }, thickness: 0.7, color })
-    page.drawLine({ start: { x: x + s / 2, y: cy - s * 0.06 }, end: { x: x + s, y: cy + s * 0.22 }, thickness: 0.7, color })
+  for (const d of CONTACT_ICON_PATHS[kind]) {
+    // Line width is set after the path scale, so 2 = lucide's stroke on the 24 grid.
+    page.drawSvgPath(d, { x, y: cy + s / 2, scale: s / 24, borderColor: color, borderWidth: 2, borderLineCap: LineCapStyle.Round })
   }
 }
 
 const CONTACT_ITEMS: [ContactIconKind, string][] = [
   ['globe', 'https://easecity.hk'],
   ['phone', '3997 1396'],
-  ['mail', 'admin@easecity.hk'],
+  ['mail', 'info@easecity.hk'],
 ]
 
-/** Contact row: icon + text per item, one shared baseline (icon centre sits
- *  2.5pt above the baseline). Draws left-aligned from x, or centred on
- *  centreX when given. Returns the row's total width. */
+/** Helvetica cap height (718/1000 em) — icons centre on the cap line's midpoint
+ *  so they sit level with digits and capitals, not with the x-height. */
+const HELV_CAP = 0.718
+
+/** Contact row: icon + text per item on one shared baseline, left-aligned from x. */
 function drawContactRow(
   page: import('pdf-lib').PDFPage,
   ctx: Ctx,
-  opts: { x?: number; centreAt?: number; baselineY: number; size?: number; iconSize?: number; color?: ReturnType<typeof rgb>; iconColor?: ReturnType<typeof rgb>; gapIcon?: number; gapUnit?: number },
-): number {
+  opts: { x: number; baselineY: number; size?: number },
+) {
   const size = opts.size ?? 8.5
-  const iconSize = opts.iconSize ?? 5.5
-  const color = opts.color ?? MUTED
-  const iconColor = opts.iconColor ?? TEAL_ACCENT
-  const gapIcon = opts.gapIcon ?? 3
-  const gapUnit = opts.gapUnit ?? 12
-  const width =
-    CONTACT_ITEMS.reduce((w, [, t]) => w + iconSize + gapIcon + ctx.helv.widthOfTextAtSize(t, size) + gapUnit, 0) - gapUnit
-  let x = opts.centreAt !== undefined ? opts.centreAt - width / 2 : opts.x ?? 0
+  const iconSize = size
+  const gapIcon = 3.5
+  const gapUnit = 14
+  const cy = opts.baselineY + (size * HELV_CAP) / 2
+  let x = opts.x
   for (const [kind, t] of CONTACT_ITEMS) {
-    drawContactIcon(page, kind, x, opts.baselineY + 2.5, iconSize, iconColor)
-    page.drawText(t, { x: x + iconSize + gapIcon, y: opts.baselineY, size, font: ctx.helv, color })
+    drawContactIcon(page, kind, x, cy, iconSize, TEAL_ACCENT)
+    page.drawText(t, { x: x + iconSize + gapIcon, y: opts.baselineY, size, font: ctx.helv, color: MUTED })
     x += iconSize + gapIcon + ctx.helv.widthOfTextAtSize(t, size) + gapUnit
   }
-  return width
 }
 
-/** Company chop (scanned real seal) helper — shared by quote and receipt
- *  chop-versions. Fetches the chop image (URL or data URI), validates it as
- *  a genuine PNG (embedPng hangs forever on corrupt data), draws it centred
- *  at (cx, cy) scaled to maxD. Chop is cosmetic on an already-valid record:
- *  any failure logs and skips, never throws. */
+/** Image sources the PDF builder may load: data URIs, or our own Vercel Blob
+ *  store. Anything else is refused so an admin-entered URL can never make
+ *  the server fetch an arbitrary host. */
+function isAllowedImageSource(src: string): boolean {
+  if (src.startsWith('data:image/')) return true
+  try {
+    const u = new URL(src)
+    return u.protocol === 'https:' && u.hostname.endsWith('.public.blob.vercel-storage.com')
+  } catch {
+    return false
+  }
+}
+
+/** Loads a PNG or JPEG (signature / chop) and embeds it. Images are cosmetic
+ *  on an already-valid record: any failure logs and returns null. Magic
+ *  bytes are checked first — embedPng hangs forever on corrupt data. */
+async function embedImage(doc: PDFDocument, src: string) {
+  if (!isAllowedImageSource(src)) {
+    console.error('[pdf-docs] image source refused:', src.slice(0, 80))
+    return null
+  }
+  try {
+    let buf: Buffer
+    if (src.startsWith('data:')) {
+      buf = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64')
+    } else {
+      const res = await fetch(src)
+      if (!res.ok) return null
+      buf = Buffer.from(await res.arrayBuffer())
+    }
+    const isPng = buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
+    const isJpg = buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff
+    if (isPng) return await doc.embedPng(buf)
+    if (isJpg) return await doc.embedJpg(buf)
+    return null
+  } catch (e) {
+    console.error('[pdf-docs] image embed failed:', e)
+    return null
+  }
+}
+
+/** Company chop (scanned real seal), centred at (cx, cy) and scaled to maxD. */
 async function drawCompanyChop(
   doc: PDFDocument,
   page: import('pdf-lib').PDFPage,
@@ -337,21 +428,12 @@ async function drawCompanyChop(
   cy: number,
   maxD = 74,
 ) {
-  try {
-    const res = await fetch(chopUrl)
-    if (!res.ok) return
-    const buf = Buffer.from(await res.arrayBuffer())
-    // Only embed genuine PNGs — embedPng hangs forever on corrupt data.
-    const isPng = buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47
-    if (!isPng) return
-    const chop = await doc.embedPng(buf)
-    const scale = Math.min(maxD / chop.width, maxD / chop.height)
-    const w = chop.width * scale
-    const h = chop.height * scale
-    page.drawImage(chop, { x: cx - w / 2, y: cy - h / 2, width: w, height: h, opacity: 0.9 })
-  } catch (e) {
-    console.error('[pdf-docs] chop draw failed:', e)
-  }
+  const chop = await embedImage(doc, chopUrl)
+  if (!chop) return
+  const scale = Math.min(maxD / chop.width, maxD / chop.height)
+  const w = chop.width * scale
+  const h = chop.height * scale
+  page.drawImage(chop, { x: cx - w / 2, y: cy - h / 2, width: w, height: h, opacity: 0.9 })
 }
 
 /** Formal letterhead: logo mark top-left, company block (registered name +
@@ -377,12 +459,12 @@ async function drawLetterhead(doc: PDFDocument, page: import('pdf-lib').PDFPage,
   // Note: business registration number is NOT printed — quotes don't require it.
   ctx.draw(page, company.companyName, M, 744, 8.5, { color: MUTED })
   let ly = 733
-  if (company.companyAddress) {
-    ly = ctx.wrap(page, company.companyAddress, M, ly, 300, 8.5, { color: MUTED, lineHeight: 11 })
-    if (ly < 722) ly = 722 // clamp
+  if (company.companyAddress && company.showAddress) {
+    // Full content width: the title only occupies the band above y≈780, so
+    // the address can run wide and stay within two lines (rule sits at 696).
+    ly = ctx.wrap(page, company.companyAddress, M, ly, 595 - M * 2, 8.5, { color: MUTED, lineHeight: 11 })
   }
-  // Contact row with shared vector icons (globe / phone / envelope)
-  drawContactRow(page, ctx, { x: M, baselineY: ly - 11 })
+  drawContactRow(page, ctx, { x: M, baselineY: ly - 2 })
 
   // Doc title top-right (single big title; mono-language documents) —
   // baseline 792: cap-top ≈ 792+14 ≈ 806, comfortably below the page edge
@@ -393,57 +475,162 @@ async function drawLetterhead(doc: PDFDocument, page: import('pdf-lib').PDFPage,
   page.drawLine({ start: { x: M, y: 692 }, end: { x: 595 - M, y: 692 }, thickness: LINE_HAIR, color: HAIR })
 }
 
-/** Formal footer: contact row (web / phone / email with icons) + one legal
- *  note line, centred as a group. The note may be EN or CJK depending on the
- *  document language — the font follows the script (Helvetica throws on CJK). */
-function drawFooter(ctx: Ctx, page: import('pdf-lib').PDFPage, noteEn: string, noteCjk: string) {
+/** Footer on every page, drawn once all pages exist: hairline, then one row —
+ *  document number left, page count right (multi-page only), and the legal
+ *  note centred on page 1. Contact details live in the letterhead only. */
+function drawFooters(doc: PDFDocument, ctx: Ctx, lang: PdfLanguage, number: string, firstPageNote: string) {
   const M = 54
-  const centre = 595 / 2
-  page.drawLine({ start: { x: M, y: 82 }, end: { x: 595 - M, y: 82 }, thickness: LINE_HAIR, color: HAIR })
-  // Contact row centred under the rule, same treatment as the letterhead row
-  drawContactRow(page, ctx, { centreAt: centre, baselineY: 66, size: 7.8, iconSize: 5.2, gapUnit: 10 })
-  // Note line: EN + CJK two runs, centred as a group (mono-language docs
-  // pass the whole note in one slot and leave the other empty)
-  const fEn = ctx.hasCJK(noteEn) ? ctx.cjk : ctx.helv
-  const enW = fEn.widthOfTextAtSize(noteEn + (noteCjk ? ' ' : ''), 7.5)
-  const cjkW = ctx.cjk.widthOfTextAtSize(noteCjk, 7.5)
-  const startX = centre - (enW + cjkW) / 2
-  page.drawText(noteEn + (noteCjk ? ' ' : ''), { x: startX, y: 42, size: 7.5, font: fEn, color: MUTED })
-  if (noteCjk) page.drawText(noteCjk, { x: startX + enW, y: 42, size: 7.5, font: ctx.cjk, color: MUTED })
+  const pages = doc.getPages()
+  pages.forEach((p, i) => {
+    p.drawLine({ start: { x: M, y: 82 }, end: { x: 595 - M, y: 82 }, thickness: LINE_HAIR, color: HAIR })
+    ctx.draw(p, number, M, 66, 7.5, { color: MUTED })
+    if (i === 0) {
+      const w = ctx.textWidth(firstPageNote, 7.5)
+      ctx.draw(p, firstPageNote, 595 / 2 - w / 2, 66, 7.5, { color: MUTED })
+    }
+    if (pages.length > 1) {
+      const label = L(lang, 'pageOf').replace('{n}', String(i + 1)).replace('{t}', String(pages.length))
+      ctx.draw(p, label, 595 - M, 66, 7.5, { color: MUTED, alignRight: 595 - M })
+    }
+  })
 }
 
-function partyBlock(ctx: Ctx, page: import('pdf-lib').PDFPage, y: number, label: string, name: string, email: string | null, contactLine?: string | null) {
+/** T&C typography: two-column fine print, heading per clause. Sizes are
+ *  tried in order; the first that keeps the T&C on the current page wins,
+ *  otherwise the largest size flows onto further pages. */
+const TC_SIZES = [7.2, 7.0, 6.8, 6.6]
+const TC_LEAD_RATIO = 1.3
+const TC_CLAUSE_GAP = 3
+const TC_GUTTER = 18
+const TC_FLOOR = 94 // lowest baseline; footer rule sits at 82
+
+/** Clauses are blank-line separated; in a multi-line clause the first line
+ *  is its heading. Admin-entered T&C in the older one-paragraph-per-clause
+ *  style simply renders without headings. */
+function parseClauses(text: string): { heading: string | null; body: string }[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean)
+    .map((b) => {
+      const [first, ...rest] = b.split('\n')
+      return rest.length && first.length <= 60
+        ? { heading: first.trim(), body: rest.join('\n') }
+        : { heading: null, body: b }
+    })
+}
+
+/** Lays the clauses out in two columns from colTop; returns how many extra
+ *  pages the flow needed. With `target` unset it only measures (dry run). */
+function flowTerms(
+  ctx: Ctx,
+  clauses: { heading: string | null; body: string }[],
+  colTop: number,
+  size: number,
+  target: { doc: PDFDocument; page: import('pdf-lib').PDFPage } | null,
+): number {
+  const M = 54
+  const colW = (595 - M * 2 - TC_GUTTER) / 2
+  const lead = size * TC_LEAD_RATIO
+  let page = target?.page
+  let extraPages = 0
+  let col = 0
+  let y = colTop
+  const nextColumn = () => {
+    if (col === 0) {
+      col = 1
+      y = colTop
+    } else {
+      extraPages++
+      if (target) page = target.doc.addPage([595, 842])
+      col = 0
+      y = colTop = 790
+    }
+  }
+  const colX = () => M + col * (colW + TC_GUTTER)
+  for (const { heading, body } of clauses) {
+    const headLines = heading ? ctx.splitLines(heading, colW, size, true) : []
+    const bodyLines = ctx.splitLines(body, colW, size)
+    // Keep a heading with at least two lines of its body.
+    const keep = (headLines.length + Math.min(2, bodyLines.length) - 1) * lead
+    if (y - keep < TC_FLOOR) nextColumn()
+    for (const line of headLines) {
+      if (page) ctx.draw(page, line, colX(), y, size, { bold: true })
+      y -= lead
+    }
+    for (const line of bodyLines) {
+      if (y < TC_FLOOR) nextColumn()
+      if (page) ctx.draw(page, line, colX(), y, size, { color: HAIR_DARK })
+      y -= lead
+    }
+    y -= TC_CLAUSE_GAP
+  }
+  return extraPages
+}
+
+/** T&C section from topY on `page`: heading + rule, then the clause flow. */
+function drawTerms(doc: PDFDocument, ctx: Ctx, lang: PdfLanguage, page: import('pdf-lib').PDFPage, topY: number, text: string) {
+  const M = 54
+  ctx.label(page, L(lang, 'terms'), '', M, topY, 10)
+  page.drawLine({ start: { x: M, y: topY - 10 }, end: { x: 595 - M, y: topY - 10 }, thickness: LINE_HAIR, color: HAIR })
+  const clauses = parseClauses(text)
+  const colTop = topY - 26
+  const size = TC_SIZES.find((s) => flowTerms(ctx, clauses, colTop, s, null) === 0) ?? TC_SIZES[0]
+  flowTerms(ctx, clauses, colTop, size, { doc, page })
+}
+
+function partyBlock(ctx: Ctx, page: import('pdf-lib').PDFPage, y: number, label: string, name: string, email: string | null) {
   const M = 54
   ctx.label(page, label, '', M, y)
   ctx.draw(page, name, M, y - 16, 12.5, { bold: true })
-  let bottom = y - 30
-  if (email) {
-    ctx.draw(page, email, M, y - 30, 9.5, { color: MUTED })
-    bottom = y - 44
-  }
-  // Sales contact under the client's email — the person on OUR side handling
-  // this quote ("Frankie Lam frankielam@easecity.hk"), from admin settings.
-  if (contactLine) {
-    const f = ctx.hasCJK(contactLine) ? ctx.cjk : ctx.helv
-    page.drawText(contactLine, { x: M, y: bottom - 15, size: 8.5, font: f, color: MUTED })
-    bottom -= 15
-  }
-  return bottom
+  if (email) ctx.draw(page, email, M, y - 30, 9.5, { color: MUTED })
 }
+
+/** Our signatory on a quote (per-quote, edited in admin). Blank fields fall
+ *  back to the sales contact in admin settings. */
+export interface QuoteIssuer {
+  name?: string | null
+  email?: string | null
+  title?: string | null
+  signatureUrl?: string | null // PNG/JPEG on our Blob store, or a data URI
+  signedAt?: Date | null
+}
+
+// Items table columns (x). Description wraps inside DESC_X..DESC_X+DESC_W.
+const DESC_X = 56
+const DESC_W = 252
+const QTY_R = 345
+const UNIT_R = 460
+const AMOUNT_R = 541
+const ITEM_TITLE_SIZE = 10
+const ITEM_TITLE_LEAD = 14
+const ITEM_DETAIL_SIZE = 8.5
+const ITEM_DETAIL_LEAD = 11.5
+const BULLET_INDENT = 9
+const ITEMS_FLOOR = 110 // lowest row bottom before the table continues on a new page
 
 export async function buildQuotePdf(opts: BaseDoc & {
   language?: PdfLanguage
-  withChop?: boolean // draw the scanned company chop on the signature line (gov/edu procurement copies)
+  paymentMode?: string // 'stripe' adds the online-payment row
+  issuer?: QuoteIssuer | null
+  withChop?: boolean // stamp the company chop on our signature line
   chopUrlOverride?: string | null // test/preview: draw chop from this data URI instead of the SiteSetting URL
   signature?: { pngDataUri: string; signerName: string; signedAt: Date } | null
 }): Promise<Uint8Array> {
   const { number, clientName, clientEmail, currency, items, notes, issuedAt, validUntil, signature } = opts
   const lang: PdfLanguage = opts.language === 'zh' ? 'zh' : 'en'
   const company = await getCompanyPayDetails()
+  const issuer = {
+    name: opts.issuer?.name?.trim() || company.contactName,
+    email: opts.issuer?.email?.trim() || company.contactEmail,
+    title: opts.issuer?.title?.trim() || company.contactTitle,
+    signatureUrl: opts.issuer?.signatureUrl || null,
+    signedAt: opts.issuer?.signedAt ?? null,
+  }
 
   const doc = await PDFDocument.create()
   const ctx = await makeCtx(doc)
-  const page = doc.addPage([595, 842]) // A4
+  let page = doc.addPage([595, 842]) // A4
   const M = 54
 
   await drawLetterhead(doc, page, ctx, L(lang, 'quotation'), company)
@@ -459,115 +646,155 @@ export async function buildQuotePdf(opts: BaseDoc & {
     ctx.draw(page, fmtDateByLang(validUntil, lang), 190, 622, 9.5)
   }
 
-  // Client party (left, below references) + our sales contact underneath.
-  // No rule under it — the table's own top rule below serves as the separator
-  // (a second line here read as a double-line with the table rule).
-  const contactLine =
-    company.contactName
-      ? company.contactEmail
-        ? `${company.contactName}  ${company.contactEmail}`
-        : company.contactName
-      : null
-  partyBlock(ctx, page, 594, L(lang, 'preparedFor'), clientName, clientEmail ?? null, contactLine)
+  // Our contact for this quote, top-right opposite the references — the
+  // client sees who to call before reading anything else.
+  if (issuer.name) {
+    ctx.label(page, L(lang, 'preparedBy'), '', 340, 662, 8.5)
+    ctx.draw(page, issuer.name, 340, 642, 10, { bold: true })
+    const sub = [issuer.title, issuer.email].filter(Boolean).join('  ·  ')
+    if (sub) ctx.draw(page, sub, 340, 622, 9, { color: MUTED })
+  }
+  partyBlock(ctx, page, 594, L(lang, 'preparedFor'), clientName, clientEmail ?? null)
 
-  // Items table — no top rule above the header (the party-block hairline
-  // above already separates the sections); labels, dark rule under, then
-  // uniform rows with the text baseline centred between the rules.
-  let y = 524
-  ctx.label(page, L(lang, 'description'), '', M + 2, y, 8.5)
-  ctx.labelRight(page, L(lang, 'qty'), '', 330, y, 8.5)
-  ctx.labelRight(page, L(lang, 'unitPrice'), '', 460, y, 8.5)
-  ctx.labelRight(page, L(lang, 'amount'), '', 541, y, 8.5)
-  y -= 15
-  page.drawLine({ start: { x: M, y }, end: { x: 595 - M, y }, thickness: LINE_STRUCT, color: HAIR_DARK })
+  // ── Items table ─────────────────────────────────────────────────────────
+  // Each row: title (ink) with qty / unit / amount on its first baseline,
+  // then optional detail lines (smaller, muted, bulleted when marked).
+  // Rows that would run past ITEMS_FLOOR continue on a new page under a
+  // repeated header.
+  const tableHeader = (p: import('pdf-lib').PDFPage, top: number) => {
+    ctx.label(p, L(lang, 'description'), '', DESC_X, top, 8.5)
+    ctx.labelRight(p, L(lang, 'qty'), '', QTY_R, top, 8.5)
+    ctx.labelRight(p, L(lang, 'unitPrice'), '', UNIT_R, top, 8.5)
+    ctx.labelRight(p, L(lang, 'amount'), '', AMOUNT_R, top, 8.5)
+    p.drawLine({ start: { x: M, y: top - 15 }, end: { x: 595 - M, y: top - 15 }, thickness: LINE_STRUCT, color: HAIR_DARK })
+    return top - 15
+  }
+  const rows = items.map((it) => {
+    const { title, details } = splitDescription(it.description)
+    const titleLines = ctx.splitLines(title, DESC_W, ITEM_TITLE_SIZE)
+    const detailLines = details.flatMap((d) =>
+      ctx.splitLines(d.text, DESC_W - (d.bullet ? BULLET_INDENT : 0), ITEM_DETAIL_SIZE).map((text, i) => ({
+        text,
+        bullet: d.bullet,
+        first: i === 0,
+      })),
+    )
+    const height =
+      17 + (titleLines.length - 1) * ITEM_TITLE_LEAD + (detailLines.length ? 4 + detailLines.length * ITEM_DETAIL_LEAD : 0) + 9
+    return { it, titleLines, detailLines, height }
+  })
 
   const cur = currency.toUpperCase() + ' '
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i]
-    // Row band: rule above → text → rule below (9pt under the lowest line).
-    // Qty/Unit/Amount are drawn AFTER wrap() at the band's VERTICAL CENTRE —
-    // with a 2-line description the figures must sit mid-row, not on top.
-    y -= 17
-    const firstBaseline = y
-    const afterDesc = ctx.wrap(page, it.description, M + 2, firstBaseline, 240, 10)
-    const lastBaseline = Math.min(afterDesc, firstBaseline) // afterDesc already includes one lineHeight step
-    const rowBottom = lastBaseline - 9
-    const descLines = ctx.measureLines(it.description, 240, 10)
-    // Visual middle: if 1 line → the line itself; if 2 lines → between them
-    const centreY = descLines > 1 ? firstBaseline - 15.5 / 2 - 0.5 : firstBaseline
-    ctx.draw(page, String(it.qty), 330, centreY, 10, { alignRight: 330, color: MUTED })
-    ctx.draw(page, cur + money(it.unitPrice), 460, centreY, 10, { alignRight: 460, color: MUTED })
-    ctx.draw(page, cur + money(it.qty * it.unitPrice), 541, centreY, 10, { alignRight: 541 })
-    y = rowBottom
-    // Last row's rule is drawn dark (table closing line)
-    const last = i === items.length - 1
+  let y = tableHeader(page, 524)
+  rows.forEach((row, i) => {
+    if (y - row.height < ITEMS_FLOOR) {
+      page = doc.addPage([595, 842])
+      y = tableHeader(page, 790)
+    }
+    let by = y - 17
+    const firstBaseline = by
+    for (const line of row.titleLines) {
+      ctx.draw(page, line, DESC_X, by, ITEM_TITLE_SIZE)
+      by -= ITEM_TITLE_LEAD
+    }
+    if (row.detailLines.length) {
+      by += ITEM_TITLE_LEAD - 4 // back to the last title baseline, then a 4pt gap
+      for (const d of row.detailLines) {
+        by -= ITEM_DETAIL_LEAD
+        if (d.bullet && d.first) ctx.draw(page, '•', DESC_X + 1, by, ITEM_DETAIL_SIZE, { color: MUTED })
+        ctx.draw(page, d.text, DESC_X + (d.bullet ? BULLET_INDENT : 0), by, ITEM_DETAIL_SIZE, { color: MUTED })
+      }
+    }
+    ctx.draw(page, String(row.it.qty), QTY_R, firstBaseline, 10, { alignRight: QTY_R, color: MUTED })
+    ctx.draw(page, cur + money(row.it.unitPrice), UNIT_R, firstBaseline, 10, { alignRight: UNIT_R, color: MUTED })
+    ctx.draw(page, cur + money(row.it.qty * row.it.unitPrice), AMOUNT_R, firstBaseline, 10, { alignRight: AMOUNT_R })
+    y -= row.height
+    const last = i === rows.length - 1
     page.drawLine({ start: { x: M, y }, end: { x: 595 - M, y }, thickness: last ? LINE_STRUCT : LINE_HAIR, color: last ? HAIR_DARK : HAIR })
+  })
+
+  // The total band plus the pinned signature block need ~y 300 of room.
+  if (y - 34 < 280) {
+    page = doc.addPage([595, 842])
+    y = 800
   }
 
-  // Subtotal / Total block — right aligned column, dark rule above total.
-  // Subtotal is bold (it's the number to check); Total stays the visual peak.
+  // ── Total (right) above payment & bank details ──────────────────────────
+  // No subtotal row: with no discount or tax line it would repeat the total.
   const totalCents = items.reduce((s, it) => s + it.qty * it.unitPrice, 0)
-  y -= 12
-  ctx.labelRight(page, L(lang, 'subtotal'), '', 400, y, 9)
-  ctx.draw(page, cur + money(totalCents), 541, y, 10, { alignRight: 541, bold: true })
-  y -= 16
-  page.drawLine({ start: { x: 310, y }, end: { x: 541, y }, thickness: LINE_HEAVY, color: HAIR_DARK })
-  ctx.labelRight(page, L(lang, 'totalDue'), '', 400, y - 12, 9)
+  const bandBaseline = y - 22
+  ctx.labelRight(page, L(lang, 'total'), '', 400, bandBaseline, 9)
   {
     const s = `${cur}${money(totalCents)}`
-    const f = ctx.helvBold
-    const w = f.widthOfTextAtSize(s, 13)
-    // Total sits just below the dark rule, right-aligned to the column edge
-    page.drawText(s, { x: 541 - w, y: y - 14, size: 13, font: f, color: INK })
-  }
-  y -= 46
-
-  // Notes — page 1 when they end above the payment block's top edge,
-  // otherwise page 2. Budgeted with measureLines BEFORE drawing.
-  const noteH = notes ? 16 + ctx.measureLines(notes, 595 - M * 2, 9.5) * 14.7 + 12 : 0
-  const notesFit = !notes || y - noteH >= 348
-  if (notes && notesFit) {
-    ctx.label(page, L(lang, 'notes'), '', M, y, 8.5)
-    y -= 16
-    y = ctx.wrap(page, notes, M, y, 595 - M * 2, 9.5, { lineHeight: 14.7 }) - 12
+    const w = ctx.helvBold.widthOfTextAtSize(s, 13)
+    page.drawText(s, { x: AMOUNT_R - w, y: bandBaseline, size: 13, font: ctx.helvBold, color: INK })
   }
 
-  // ── Payment terms & bank account ────────────────────────────────────────
-  // Client essentials: where to pay, account name matching the BR, terms.
-  // Compact two-column form: label left, value at x=190. The signature block
-  // below is PINNED (top rule at 236); when the rows would run into it, the
-  // whole payment block moves to page 2 instead of overlapping.
-  const paymentRows: [string, string][] = [
-    [L(lang, 'paymentTerms'), company.paymentTerms],
-    ...(company.bankName ? [[L(lang, 'bank'), company.bankName] as [string, string]] : []),
-    ...(company.accountName ? [[L(lang, 'accountName'), company.accountName] as [string, string]] : []),
-    ...(company.accountNumber ? [[L(lang, 'accountNumber'), company.accountNumber] as [string, string]] : []),
+  // Payment block: heading on the total's baseline, payment terms across the
+  // full width, then a two-column grid — bank transfer details left, other
+  // ways to pay right. Every value is optional except the terms.
+  const PAY_LINE_H = 11.5
+  const PAY_ROW_GAP = 3
+  const LEFT_VX = 130
+  const LEFT_VW = 170
+  const RIGHT_LX = 318
+  const RIGHT_VX = 400
+  const RIGHT_VW = AMOUNT_R - RIGHT_VX
+  type Row = [string, string]
+  const payLeft: Row[] = [
+    ...(company.bankName ? [[L(lang, 'bank'), company.bankName] as Row] : []),
+    ...(company.accountName ? [[L(lang, 'accountName'), company.accountName] as Row] : []),
+    ...(company.accountNumber ? [[L(lang, 'accountNumber'), company.accountNumber] as Row] : []),
   ]
-  const drawPaymentBlock = (p: import('pdf-lib').PDFPage, py0: number) => {
-    p.drawLine({ start: { x: M, y: py0 }, end: { x: 595 - M, y: py0 }, thickness: LINE_HAIR, color: HAIR })
-    let by = py0 - 20
-    for (const [label, value] of paymentRows) {
-      ctx.label(p, label, '', M, by, 8.5)
-      ctx.draw(p, value, 190, by, 9.5)
-      by -= 17
+  const payRight: Row[] = [
+    ...(company.fpsId ? [[L(lang, 'fpsId'), company.fpsId] as Row] : []),
+    ...(opts.paymentMode === 'stripe' ? [[L(lang, 'onlinePayment'), L(lang, 'onlinePaymentValue')] as Row] : []),
+    [L(lang, 'paymentRef'), number],
+  ]
+  const lines = (v: string, w: number) => ctx.measureLines(v, w, 9)
+  /** Draws (or, with p = null, only measures) the block; returns the baseline after it. */
+  const paymentBlock = (p: import('pdf-lib').PDFPage | null, labelY: number) => {
+    if (p) ctx.label(p, L(lang, 'paymentBankDetails'), '', M, labelY, 9, INK)
+    let by = labelY - 18
+    if (p) {
+      ctx.label(p, L(lang, 'paymentTerms'), '', M, by, 8.5)
+      ctx.wrap(p, company.paymentTerms, LEFT_VX, by, AMOUNT_R - LEFT_VX, 9, { lineHeight: PAY_LINE_H })
+    }
+    by -= lines(company.paymentTerms, AMOUNT_R - LEFT_VX) * PAY_LINE_H + PAY_ROW_GAP
+    for (let r = 0; r < Math.max(payLeft.length, payRight.length); r++) {
+      const left = payLeft[r]
+      const right = payRight[r]
+      if (p && left) {
+        ctx.label(p, left[0], '', M, by, 8.5)
+        ctx.wrap(p, left[1], LEFT_VX, by, LEFT_VW, 9, { lineHeight: PAY_LINE_H })
+      }
+      if (p && right) {
+        ctx.label(p, right[0], '', RIGHT_LX, by, 8.5)
+        ctx.wrap(p, right[1], RIGHT_VX, by, RIGHT_VW, 9, { lineHeight: PAY_LINE_H })
+      }
+      const n = Math.max(left ? lines(left[1], LEFT_VW) : 1, right ? lines(right[1], RIGHT_VW) : 1)
+      by -= n * PAY_LINE_H + PAY_ROW_GAP
     }
     return by
   }
-  const paymentEnd = Math.min(y, 360) - 6 - 20 - paymentRows.length * 17
-  const paymentFits = paymentEnd >= 276 // 12pt clear of the pinned sig top (264)
+  // Last row must stay 12pt+ clear of the pinned signature block (top rule 264).
+  const paymentFits = paymentBlock(null, bandBaseline) + PAY_LINE_H + PAY_ROW_GAP >= 276
   const paymentOnPage2 = !paymentFits
-  if (paymentFits) {
-    const py = Math.min(y, 360) - 6
-    y = drawPaymentBlock(page, py)
-  }
+  y = paymentFits ? Math.min(paymentBlock(page, bandBaseline), bandBaseline - 30) - 8 : bandBaseline - 30
 
-  // (Terms & Conditions are printed at the very bottom, after the signature
-  // block — see tcBlock call below drawFooter's position.)
+  // Notes — on this page when they end above the signature block, otherwise
+  // on the T&C page. Budgeted with measureLines BEFORE drawing.
+  const noteH = notes ? 16 + ctx.measureLines(notes, 595 - M * 2, 9.5) * 14.7 : 0
+  const notesFit = !notes || y - noteH >= 276
+  if (notes && notesFit) {
+    ctx.label(page, L(lang, 'notes'), '', M, y, 8.5)
+    y -= 16
+    y = ctx.wrap(page, notes, M, y, 595 - M * 2, 9.5, { lineHeight: 14.7 })
+  }
 
   // ── Approval & signature block ──────────────────────────────────────────
   // Formal two-column acceptance, PINNED: top rule at y=264, bottom
-  // (Company row fill-line) ends ~y=168 — 12pt+ clear of the footer rule
-  // (y=82). Anything above that cannot fit moves to page 2.
+  // (Company row fill-line) ends ~y=100 — clear of the footer rule (82).
   // Left column (client) x = M..270, right column (company) x = 340..541.
   // BOTH columns share the same four rows under the line — the person who
   // requests the quote is often NOT the person who signs, so identity is
@@ -577,7 +804,6 @@ export async function buildQuotePdf(opts: BaseDoc & {
     let sy = sigTop
     page.drawLine({ start: { x: M, y: sy }, end: { x: 595 - M, y: sy }, thickness: LINE_HAIR, color: HAIR })
     sy -= 22
-    // Section labels — one per column, same baseline
     ctx.label(page, L(lang, 'accepted'), '', M, sy, 9)
     ctx.label(page, L(lang, 'onBehalf'), '', 340, sy, 9)
 
@@ -585,23 +811,24 @@ export async function buildQuotePdf(opts: BaseDoc & {
     const spaceTop = sy - 16
     const ruleY = spaceTop - 52
     if (signature) {
-      try {
-        const b64 = signature.pngDataUri.replace(/^data:image\/png;base64,/, '')
-        const png = await doc.embedPng(Buffer.from(b64, 'base64'))
-        const maxW = 190
-        const maxH = 46
-        const scale = Math.min(maxW / png.width, maxH / png.height)
-        // Signature sits ON the rule: bottom edge touches ruleY + 2
+      const png = await embedImage(doc, signature.pngDataUri)
+      if (png) {
+        const scale = Math.min(190 / png.width, 46 / png.height)
         page.drawImage(png, { x: M, y: ruleY + 2, width: png.width * scale, height: png.height * scale })
-      } catch {
+      } else {
         ctx.draw(page, '[signature]', M, ruleY - 24, 11, { color: MUTED })
       }
     }
+    if (issuer.signatureUrl) {
+      const img = await embedImage(doc, issuer.signatureUrl)
+      if (img) {
+        const scale = Math.min(150 / img.width, 46 / img.height)
+        page.drawImage(img, { x: 340, y: ruleY + 2, width: img.width * scale, height: img.height * scale })
+      }
+    }
 
-    // Both rules on the same baseline
     page.drawLine({ start: { x: M, y: ruleY }, end: { x: M + 216, y: ruleY }, thickness: LINE_STRUCT, color: HAIR_DARK })
     page.drawLine({ start: { x: 340, y: ruleY }, end: { x: 541, y: ruleY }, thickness: LINE_STRUCT, color: HAIR_DARK })
-    // Rule captions on one baseline
     ctx.label(page, L(lang, 'signature'), '', M, ruleY - 13, 7.5)
     ctx.label(page, L(lang, 'authorisedSignature'), '', 340, ruleY - 13, 7.5)
 
@@ -610,118 +837,69 @@ export async function buildQuotePdf(opts: BaseDoc & {
     const dateY = titleY - 15
     const companyY = dateY - 15
 
-    // "Label: value" with a hairline filler when the value is blank.
-    // All four fill-in lines END at the same x so the column reads as one
-    // aligned block (date line included — earlier it was 56pt shorter).
-    // The line sits BELOW the baseline (y − 3) like a form field on paper —
-    // not mid-height through the text.
-    const fieldLine = (label: string, value: string | null, x: number, lineEndX: number, y: number, bold = false) => {
-      const fLabel = ctx.hasCJK(label) ? ctx.cjk : ctx.helv
-      page.drawText(label, { x, y, size: 8, font: fLabel, color: MUTED })
-      const startX = x + fLabel.widthOfTextAtSize(label, 8) + 4
+    // "Label: value" with a hairline filler when the value is blank. All four
+    // fill-in lines end at the same x; the line sits just below the baseline
+    // like a form field on paper.
+    const fieldLine = (label: string, value: string | null, x: number, lineEndX: number, fy: number, bold = false) => {
+      ctx.draw(page, label, x, fy, 8, { color: MUTED })
+      const startX = x + ctx.textWidth(label, 8) + 4
       if (value) {
-        const fVal = ctx.hasCJK(value) ? ctx.cjk : bold ? ctx.helvBold : ctx.helv
-        page.drawText(value, { x: startX, y, size: 9, font: fVal, color: INK })
+        ctx.draw(page, value, startX, fy, 9, { bold })
       } else {
-        page.drawLine({ start: { x: startX, y: y - 3 }, end: { x: lineEndX, y: y - 3 }, thickness: LINE_FILL, color: HAIR })
+        page.drawLine({ start: { x: startX, y: fy - 3 }, end: { x: lineEndX, y: fy - 3 }, thickness: LINE_FILL, color: HAIR })
       }
     }
 
     if (signature) {
-      // Signed copy: online-signature name+title fills the name/title lines,
-      // date prefilled, company pre-printed.
       fieldLine(L(lang, 'nameLine'), signature.signerName, M, M + 216, nameY, true)
       fieldLine(L(lang, 'titleLine'), null, M, M + 216, titleY)
       fieldLine(L(lang, 'dateLine'), fmtDateByLang(signature.signedAt, lang), M, M + 216, dateY)
       fieldLine(L(lang, 'companyLine'), clientName, M, M + 216, companyY)
     } else {
-      // Blank copy: four hand-fill lines, all the same length
       fieldLine(L(lang, 'nameLine'), null, M, M + 216, nameY)
       fieldLine(L(lang, 'titleLine'), null, M, M + 216, titleY)
       fieldLine(L(lang, 'dateLine'), null, M, M + 216, dateY)
       fieldLine(L(lang, 'companyLine'), null, M, M + 216, companyY)
     }
 
-    // OUR side — same four rows, always pre-printed from admin settings.
-    // Unset fields draw a same-length fill-in line, not a placeholder string.
-    fieldLine(L(lang, 'nameLine'), company.contactName, 340, 541, nameY, true)
-    fieldLine(L(lang, 'titleLine'), company.contactTitle, 340, 541, titleY)
-    fieldLine(L(lang, 'dateLine'), null, 340, 541, dateY) // we sign the paper copy by hand
+    // OUR side — pre-printed from the quote's issuer (falling back to admin
+    // settings). The date is filled only when our signature image is on it;
+    // otherwise it stays a hand-fill line for the paper copy.
+    fieldLine(L(lang, 'nameLine'), issuer.name, 340, 541, nameY, true)
+    fieldLine(L(lang, 'titleLine'), issuer.title, 340, 541, titleY)
+    fieldLine(
+      L(lang, 'dateLine'),
+      issuer.signatureUrl && issuer.signedAt ? fmtDateByLang(issuer.signedAt, lang) : null,
+      340, 541, dateY,
+    )
     fieldLine(L(lang, 'companyLine'), company.companyName, 340, 541, companyY)
 
-    // Chop version (gov/edu procurement): the scanned REAL company chop
-    // (uploaded in admin settings) over the company signature line —
-    // traditional 蓋章確認 placement, centred on the rule, overlapping it.
-    // This is the company's own scanned seal applied by its own system —
-    // the electronic equivalent of stamping the paper copy.
+    // Company chop over the right end of our signature line, overlapping it
+    // the way a paper copy is stamped — clear of most of the signature image.
     const chopUrl = opts.chopUrlOverride ?? company.companyChopUrl
     if (opts.withChop && chopUrl) {
-      await drawCompanyChop(doc, page, chopUrl, 340 + 201 / 2, ruleY + 2)
+      await drawCompanyChop(doc, page, chopUrl, 541 - 42, ruleY + 10)
     }
   }
 
-  drawFooter(ctx, page,
-    signature ? L(lang, 'footerQuoteSigned') : L(lang, 'footerQuoteBlank'),
-    '')
-
-  // ── Page 2: overflow (notes / payment block) + Terms & Conditions ───────
-  // Admin-configured T&C wins; otherwise the detailed default (per doc lang)
-  // applies — a formal quotation should always carry its terms.
+  // ── T&C page: overflow (payment block / notes) then Terms & Conditions ──
+  // One continuous flow — the T&C start directly under whatever overflowed,
+  // and only spill onto another page if they genuinely run out of room.
+  // Admin-configured T&C wins; otherwise the default for the doc language.
   const terms = company.termsAndConditions || (lang === 'zh' ? DEFAULT_TERMS_ZH : DEFAULT_TERMS_EN)
-  const TC_LINE_H = 15
-  const drawTermsPage = (p: import('pdf-lib').PDFPage, text: string, fromIdx: number) => {
-    // Paginated T&C: draw lines from fromIdx until the footer floor (y≈110),
-    // return the index of the first line that did NOT fit.
-    const all = splitTextLines(text, 595 - M * 2, 10, (s) => ctx.pick(s))
-    let ty = fromIdx === 0 ? 780 : 800
-    if (fromIdx === 0) {
-      ctx.label(p, L(lang, 'terms'), '', M, ty, 12)
-      p.drawLine({ start: { x: M, y: ty - 14 }, end: { x: 595 - M, y: ty - 14 }, thickness: LINE_STRUCT, color: HAIR_DARK })
-      ty -= 40
-    }
-    let i = fromIdx
-    const lines = all
-    while (i < lines.length && ty > 100) {
-      const line = lines[i]
-      p.drawText(line, { x: M, y: ty, size: 10, font: ctx.pick(line), color: INK })
-      ty -= TC_LINE_H
-      i++
-    }
-    return i
-  }
   if (paymentOnPage2 || !notesFit || terms) {
     const p2 = doc.addPage([595, 842])
-    let ty = 780
-    if (paymentOnPage2) {
-      ctx.label(p2, L(lang, 'paymentBankDetails'), '', M, ty, 10)
-      ty -= 18
-      ty = drawPaymentBlock(p2, ty) - 14
-    }
+    let ty = 790
+    if (paymentOnPage2) ty = paymentBlock(p2, ty) - 16
     if (notes && !notesFit) {
       ctx.label(p2, L(lang, 'notes'), '', M, ty, 10)
       ty -= 18
-      ty = ctx.wrap(p2, notes, M, ty, 595 - M * 2, 9.5, { lineHeight: 14.7 }) - 14
+      ty = ctx.wrap(p2, notes, M, ty, 595 - M * 2, 9.5, { lineHeight: 14.7 }) - 16
     }
-    if (terms) {
-      if (paymentOnPage2 || !notesFit) {
-        // Overflow already used p2 — T&C gets its own page(s).
-        const p3 = doc.addPage([595, 842])
-        let drawn = drawTermsPage(p3, terms, 0)
-        while (drawn < ctx.measureLines(terms, 595 - M * 2, 10)) {
-          const pn = doc.addPage([595, 842])
-          drawn = drawTermsPage(pn, terms, drawn)
-          pn.drawText(number, { x: M, y: 60, size: 8, font: ctx.helv, color: MUTED })
-          if (drawn >= ctx.measureLines(terms, 595 - M * 2, 10)) break
-        }
-        p3.drawText(number, { x: M, y: 60, size: 8, font: ctx.helv, color: MUTED })
-      } else {
-        ctx.label(p2, L(lang, 'terms'), '', M, ty, 12)
-        p2.drawLine({ start: { x: M, y: ty - 14 }, end: { x: 595 - M, y: ty - 14 }, thickness: LINE_STRUCT, color: HAIR_DARK })
-        ctx.wrap(p2, terms, M, ty - 26, 595 - M * 2, 10, { lineHeight: TC_LINE_H })
-      }
-    }
-    p2.drawText(number, { x: M, y: 60, size: 8, font: ctx.helv, color: MUTED })
+    if (terms) drawTerms(doc, ctx, lang, p2, ty, terms)
   }
+
+  drawFooters(doc, ctx, lang, number, signature ? L(lang, 'footerQuoteSigned') : L(lang, 'footerQuoteBlank'))
 
   // Browser-tab/file title = document number only
   doc.setTitle(number)
@@ -781,7 +959,7 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   let y = 520
   ctx.label(page, L(lang, 'beingPaymentOf'), '', M, y, 9)
   y -= 18
-  const desc = items.length === 1 ? items[0].description : items.map((it) => it.description).join('; ')
+  const desc = items.map((it) => descriptionTitle(it.description)).join('; ')
   y = ctx.wrap(page, desc, M, y, 595 - M * 2, 10.5) - 8
 
   // Amount block — plain bordered box (prints clean in mono), dark key line
@@ -793,9 +971,7 @@ export async function buildReceiptPdf(opts: BaseDoc & {
     // label from COPY — pure Latin when lang=en, CJK when lang=zh; drawn in
     // whichever font the script needs (Helvetica cannot encode CJK).
     const method = methodLabel(lang, paymentMethod, source)
-    const f = ctx.hasCJK(method) ? ctx.cjk : ctx.helv
-    const w = f.widthOfTextAtSize(method, 8.5)
-    page.drawText(method, { x: 541 - 16 - w, y: y - 14, size: 8.5, font: f, color: MUTED })
+    ctx.draw(page, method, 541 - 16, y - 14, 8.5, { color: MUTED, alignRight: 541 - 16 })
   }
   {
     const s = `${currency.toUpperCase()} ${money(totalCents)}`
@@ -811,11 +987,12 @@ export async function buildReceiptPdf(opts: BaseDoc & {
   y -= 18
   const bCur = currency.toUpperCase() + ' '
   for (const it of items) {
-    ctx.wrap(page, it.description, M + 2, y, 330, 9.5)
+    const title = descriptionTitle(it.description)
+    ctx.wrap(page, title, M + 2, y, 330, 9.5)
     ctx.draw(page, `${it.qty} × ${bCur}${money(it.unitPrice)}`, 460, y, 9.5, { alignRight: 460 })
     ctx.draw(page, bCur + money(it.qty * it.unitPrice), 541, y, 9.5, { alignRight: 541 })
     // Pitch grows with wrapped line count so rows never overlap
-    const n = ctx.measureLines(it.description, 330, 9.5)
+    const n = ctx.measureLines(title, 330, 9.5)
     y -= (n - 1) * 14.7 + 17
   }
 
@@ -832,7 +1009,7 @@ export async function buildReceiptPdf(opts: BaseDoc & {
     await drawCompanyChop(doc, page, chopUrl, 300, issued - 15)
   }
 
-  drawFooter(ctx, page, L(lang, 'footerReceipt'), '')
+  drawFooters(doc, ctx, lang, number, L(lang, 'footerReceipt'))
 
   // Browser-tab/file title = document number only
   doc.setTitle(number)

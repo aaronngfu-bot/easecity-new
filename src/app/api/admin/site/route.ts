@@ -17,8 +17,20 @@ const settingsSchema = z.object({
   'pay:bankName': z.string().max(200).nullable().optional(),
   'pay:accountName': z.string().max(200).nullable().optional(),
   'pay:accountNumber': z.string().max(60).nullable().optional(),
+  'pay:fpsId': z.string().max(100).nullable().optional(),
   'pay:paymentTerms': z.string().max(300).nullable().optional(),
-  'pay:termsAndConditions': z.string().max(4000).nullable().optional(),
+  'pay:termsAndConditions': z.string().max(12000).nullable().optional(),
+  'pay:hideAddress': z.enum(['true', 'false']).nullable().optional(),
+  'pay:contactName': z.string().max(120).nullable().optional(),
+  'pay:contactEmail': z.string().email().max(255).nullable().optional().or(z.literal('')),
+  'pay:contactTitle': z.string().max(120).nullable().optional(),
+  // Must be on our Blob store — the PDF builder fetches it server-side.
+  'pay:companyChopUrl': z
+    .string()
+    .max(500)
+    .refine((v) => !v || /^https:\/\/[a-z0-9.-]+\.public\.blob\.vercel-storage\.com\//i.test(v), 'Chop must be uploaded here')
+    .nullable()
+    .optional(),
 })
 
 /** Read site settings (admin). */

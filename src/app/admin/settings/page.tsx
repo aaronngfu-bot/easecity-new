@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Loader2, RefreshCw, Upload, CheckCircle2, Trash2 } from 'lucide-react'
+import { paperToTransparentPng, uploadDocImage } from '@/lib/client-image-upload'
 
 export default function AdminSettingsPage() {
   const [logoUrl, setLogoUrl] = useState<string | null>(null)
@@ -17,29 +18,32 @@ export default function AdminSettingsPage() {
     'pay:bankName': '',
     'pay:accountName': '',
     'pay:accountNumber': '',
-    'pay:paymentTerms': '30 days from invoice date',
+    'pay:fpsId': '',
+    'pay:paymentTerms': '50% deposit on acceptance; balance within 14 days of invoice',
     'pay:termsAndConditions': '',
     'pay:companyChopUrl': '',
     'pay:contactName': '',
     'pay:contactEmail': '',
     'pay:contactTitle': '',
   })
+  const [hideAddress, setHideAddress] = useState(false)
   const fileInput = { current: null as HTMLInputElement | null }
   const chopInput = { current: null as HTMLInputElement | null }
   const [chopUploading, setChopUploading] = useState(false)
 
-  const PAY_FIELDS: { key: string; label: string; rows?: number }[] = [
+  const PAY_FIELDS: { key: string; label: string; rows?: number; placeholder?: string }[] = [
     { key: 'pay:companyName', label: 'Company name (as on BR) 公司名稱' },
     { key: 'pay:companyBrNo', label: 'BR number 商業登記號' },
     { key: 'pay:companyAddress', label: 'Registered address 註冊地址', rows: 2 },
-    { key: 'pay:contactName', label: 'Sales contact name 報價聯絡人' },
-    { key: 'pay:contactEmail', label: 'Sales contact email 聯絡人電郵' },
-    { key: 'pay:contactTitle', label: 'Sales contact title 聯絡人職銜' },
-    { key: 'pay:bankName', label: 'Bank 銀行' },
+    { key: 'pay:contactName', label: 'Default sales contact name 預設報價聯絡人' },
+    { key: 'pay:contactEmail', label: 'Default sales contact email 預設聯絡人電郵' },
+    { key: 'pay:contactTitle', label: 'Default sales contact title 預設聯絡人職銜' },
+    { key: 'pay:bankName', label: 'Bank 銀行', placeholder: 'DBS Bank (Hong Kong) Limited (016)' },
     { key: 'pay:accountName', label: 'Account name (must match BR) 帳戶名稱' },
     { key: 'pay:accountNumber', label: 'Account number 帳戶號碼' },
+    { key: 'pay:fpsId', label: 'FPS ID 轉數快識別碼 (optional)', placeholder: 'FPS ID, or the registered phone / email' },
     { key: 'pay:paymentTerms', label: 'Payment terms 付款條款' },
-    { key: 'pay:termsAndConditions', label: 'Terms & conditions 條款及細則', rows: 5 },
+    { key: 'pay:termsAndConditions', label: 'Terms & conditions 條款及細則 (blank = built-in default)', rows: 5 },
   ]
 
   const loadPay = useCallback(async () => {
@@ -51,8 +55,10 @@ export default function AdminSettingsPage() {
         setPay((prev) => {
           const next = { ...prev }
           for (const f of PAY_FIELDS) if (d.data[f.key]) next[f.key] = d.data[f.key]
+          next['pay:companyChopUrl'] = d.data['pay:companyChopUrl'] || ''
           return next
         })
+        setHideAddress(d.data['pay:hideAddress'] === 'true')
       }
     } catch { /* ignore */ }
     setPayLoading(false)
@@ -66,6 +72,8 @@ export default function AdminSettingsPage() {
     try {
       const body: Record<string, string | null> = {}
       for (const f of PAY_FIELDS) body[f.key] = pay[f.key] || null
+      body['pay:companyChopUrl'] = pay['pay:companyChopUrl'] || null
+      body['pay:hideAddress'] = hideAddress ? 'true' : 'false'
       const res = await fetch('/api/admin/site', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -128,25 +136,8 @@ export default function AdminSettingsPage() {
     setChopUploading(true)
     setPayMsg('')
     try {
-      const buf = await file.arrayBuffer()
-      const bytes = new Uint8Array(buf)
-      let binary = ''
-      const chunk = 0x8000
-      for (let i = 0; i < bytes.length; i += chunk) {
-        const end = Math.min(i + chunk, bytes.length)
-        let part = ''
-        for (let j = i; j < end; j++) part += String.fromCharCode(bytes[j])
-        binary += part
-      }
-      const data = btoa(binary)
-      const res = await fetch('/api/admin/blog/upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename: file.name, contentType: file.type, data }),
-      })
-      const d = await res.json()
-      if (!res.ok || !d.success) throw new Error(d.error?.message || 'Upload failed')
-      setPay((prev) => ({ ...prev, 'pay:companyChopUrl': d.data.url }))
+      const url = await uploadDocImage(await paperToTransparentPng(file), 'company-chop.png')
+      setPay((prev) => ({ ...prev, 'pay:companyChopUrl': url }))
       setPayMsg('Chop uploaded — click Save payment details to apply.')
     } catch (e) {
       setPayMsg(e instanceof Error ? e.message : 'Upload failed')
@@ -250,30 +241,45 @@ export default function AdminSettingsPage() {
         ) : (
           <div className="space-y-3">
             {PAY_FIELDS.map((f) => (
-              <label key={f.key} className="block space-y-1">
-                <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">{f.label}</span>
-                {f.rows ? (
-                  <textarea
-                    rows={f.rows}
-                    value={pay[f.key]}
-                    onChange={(e) => setPay((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                    className="w-full resize-none rounded-lg border border-border bg-bg-void px-3 py-2 text-sm text-text-primary focus:border-signal/50 focus:outline-none"
-                  />
-                ) : (
-                  <input
-                    value={pay[f.key]}
-                    onChange={(e) => setPay((prev) => ({ ...prev, [f.key]: e.target.value }))}
-                    className="w-full rounded-lg border border-border bg-bg-void px-3 py-2 text-sm text-text-primary focus:border-signal/50 focus:outline-none"
-                  />
+              <div key={f.key} className="space-y-2">
+                <label className="block space-y-1">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">{f.label}</span>
+                  {f.rows ? (
+                    <textarea
+                      rows={f.rows}
+                      value={pay[f.key]}
+                      placeholder={f.placeholder}
+                      onChange={(e) => setPay((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                      className="w-full resize-none rounded-lg border border-border bg-bg-void px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-signal/50 focus:outline-none"
+                    />
+                  ) : (
+                    <input
+                      value={pay[f.key]}
+                      placeholder={f.placeholder}
+                      onChange={(e) => setPay((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                      className="w-full rounded-lg border border-border bg-bg-void px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-signal/50 focus:outline-none"
+                    />
+                  )}
+                </label>
+                {f.key === 'pay:companyAddress' && (
+                  <label className="flex cursor-pointer items-center gap-2 text-xs text-text-secondary">
+                    <input
+                      type="checkbox"
+                      checked={hideAddress}
+                      onChange={(e) => setHideAddress(e.target.checked)}
+                      className="accent-[var(--signal)]"
+                    />
+                    Hide address on quote &amp; receipt PDFs 報價單及收據不顯示地址
+                  </label>
                 )}
-              </label>
+              </div>
             ))}
 
             {/* Company chop scan — optional; used on chop-version PDFs (&chop=1) */}
             <div className="border-t border-border/60 pt-3">
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">Company chop 公司印章（掃描版）</p>
               <p className="mb-2 mt-1 text-xs leading-relaxed text-text-muted">
-                Upload a scan of the real company chop (PNG with transparent background works best). Quote/receipt PDF URLs with <code className="font-mono">&amp;chop=1</code> stamp it on the signature block — for clients whose procurement rules require a stamped copy.
+                Upload a scan or photo of the real company chop; a white paper background is removed automatically. Each quote chooses whether to stamp it in its “Our signatory” panel.
               </p>
               <div className="flex items-center gap-3">
                 {pay['pay:companyChopUrl'] ? (

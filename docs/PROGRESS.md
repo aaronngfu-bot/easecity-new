@@ -5,7 +5,19 @@
 
 ---
 
-## Last session: 2026-08-31 (dev server `.next` corruption fixed; `/ec-share` hero no longer over-stretches on tall monitors)
+## Last session: 2026-12-09 (quotation PDF: protective T&C, two-page layout, icon alignment)
+
+**Summary**: Reviewed the quotation PDF by rendering it. Replaced the 10-clause default T&C with 19 clauses drafted for a HK company (acceptance incl. Cap. 553, deposit and late-payment interest, deemed acceptance, IP retained until full payment with background-IP carve-out and Cap. 528 s.15 override, licence terms for EC-Share, Cap. 71-aware liability cap, indemnity, non-solicitation, HK courts). T&C now render as two-column fine print with clause headings and step down 7.2→6.6pt to stay on one page. Payment details moved beside the total, so the quote is 2 pages instead of 3. Contact icons now use the same lucide paths as the web view. Fixed the CJK font: Noto Sans TC was CFF (`OTTO`) embedded as `CIDFontType2`, rendering wrong glyphs in MuPDF-based viewers; converted to TrueType with fontTools (glyphs padded to 4 bytes — fontkit's subsetter truncates odd-length glyphs under short `loca`), and subsetting is on, so PDFs went from ~5 MB to 30–120 KB. CJK wrap now breaks between characters with basic kinsoku. All public `admin@easecity.hk` replaced by `info@easecity.hk` (internal notification fallbacks unchanged); default payment terms aligned with T&C clause 4.
+
+Follow-up same day: per-quote online PDF editor (`QuoteIssuerPanel` on `/admin/quotes/[id]`: our signatory name / email / title, signature image upload with paper background removed in-browser, chop toggle, live EN/繁中 preview, download); new `Quote.issuer*` columns (migration `20261209120000_quote_issuer`, applied with `prisma db execute`); item descriptions = title + detail/bullet lines; mixed-script lines set Latin in Helvetica; "Prepared by" block top-right; payment block gains FPS ID, payment reference, online-payment row; letterhead address can be hidden (`pay:hideAddress`); items table continues across pages. Fixed settings bugs: contact name/email/title and chop URL were dropped by the API schema (never saved).
+
+**Files changed**: `src/lib/pdf-docs.ts`, `src/lib/company-details.ts`, `src/lib/quote-pdf.ts`, `src/lib/quote-description.ts`, `src/lib/client-image-upload.ts`, `src/components/admin/QuoteIssuerPanel.tsx`, `prisma/schema.prisma` + migration, `src/assets/fonts/NotoSansTC-Regular.ttf` (replaces `.otf`), admin settings page + API, 15 files for the email swap, `docs/*`.
+
+**Verified**: `tsc --noEmit` and `next build` clean; EN/ZH quotes (with/without notes) 2 pages, receipts 1 page, rendered in both MuPDF and PDFium with zero broken glyphs in the embedded subsets.
+
+---
+
+## Previous session: 2026-08-31 (dev server `.next` corruption fixed; `/ec-share` hero no longer over-stretches on tall monitors)
 
 **Summary**: Reported "the first section leaves too much empty space at large sizes." Before touching CSS, the live page was rendering completely unstyled — `getComputedStyle` on `.editorial_hero__57Eoa` showed `display: block`, `min-height: 0`, no padding, i.e. none of `editorial.module.css` was applying. The page's own `<link rel="stylesheet">` for `/_next/static/css/app/(public)/ec-share/page.css` was 404ing: a leftover symptom of the previous session's concurrent `next dev` + `next build` against the same `.next` directory (noted then as a risk, not fully cleared). Killed the stale dev server, deleted `.next`, restarted clean — the CSS chunk resolved and the page rendered correctly again.
 
@@ -162,19 +174,12 @@ See `docs/WEB_TEAM_TASKS.md`.
 
 ## Recent changes log
 
+- 2026-12-09 — Quotation PDF: T&C rewritten (19 clauses, EN + 繁中) and set as two-column fine print that auto-fits one page; payment block moved beside the total on page 1 (quote now 2 pages, was 3); lucide contact icons centred on cap height; duplicate subtotal and footer contact row removed; page numbers added. CJK font converted to TrueType (fixes wrong glyphs in MuPDF viewers; PDFs ~5 MB → 30–120 KB); public contact email now `info@easecity.hk`. Then: per-quote online PDF editor (signatory, signature image, company chop, live preview), `Quote.issuer*` columns, multi-line item descriptions, FPS / reference payment rows, hideable address; settings save bug for contact + chop fixed.
 - 2026-08-31 — Cleared a corrupted `.next` (stale dev server was 404ing the `/ec-share` CSS chunk, so the page rendered fully unstyled); capped the `/ec-share` hero's `min-height` so it no longer over-stretches with empty space on tall monitors (2560×1440 measured; excess gap gone).
 - 2026-08-27 — `servicesCaseEcShare` split out from `ecShareHero`; hero plate `sizes` fixed and exact upload dimensions added to its admin-visible `shape` text; rounded corners added to the `/ec-share` hero plate and scene mosaic (services case cards already had them; services' full-width hero band deliberately left square).
 - 2026-08-27 — Product loop animations (news/game/social/youtube/gallery) redesigned bolder; monitor-mirror screen now glued to its bezel during grid re-flow; disconnecting a device no longer touches its own screen, only the monitor's copy; blog card entrance no longer slides in from the side; `/ec-share`'s "one desk, eight live screens" scene split into its own image slot instead of reusing the hero photo.
 - 2026-08-27 — Registration Turnstile fixed across language switches; homepage blog skeleton matches real cards; first pass of five homepage product loop animations and device-disconnect interaction (superseded above).
-- 2026-08-25 — `/ec-share` section heads move onto the index grid; install steps gain drawings; capability index joins the tint band; hero icon spans the platform line and headline. `/services` case eyebrow scrubs, detail button goes to the panel corner, quote buttons lose their arrows.
-- 2026-08-25 — `/ec-share` install steps go four across and the photo essay moves between the two lists; hero eyebrow aligns to the icon; `/services` detail link becomes a button; reveal pulled back from the first `early` cut.
-- 2026-08-25 — `/ec-share` hero icon aligned to the headline and the hero held to `100svh`; capability numerals dropped and their diagrams put on closed loops; `/services` index framed and quote steps illustrated; both pages reveal earlier.
-- 2026-08-25 — Six capability diagrams on `/ec-share`; `/services` process becomes one arrow track; quote steps unruled.
-- 2026-08-25 — `Scrub` sections on screen at mount enter on a clock; `/services` rules simplified; `/ec-share` gains an app icon slot and drops the column grid.
-- 2026-08-25 — `/ec-share` dropped the homepage clone: centered enter hero, magnetic dock, station rail, evidence plates.
-- 2026-08-25 — `/ec-share` now reuses homepage split / svc-grid / process-line / blog-rail / punch-in CTA.
-- 2026-08-25 — `/ec-share` taste-skill preserve: split hero, surface grid, workflow rail, 1+2 gallery.
-- 2026-08-25 — Seven harbour vessel/slosh tuning passes and the hero copy fade. Detail in [progress-archive/2026-08.md](progress-archive/2026-08.md).
+- 2026-08-25 — Eight `/ec-share` + `/services` passes, seven harbour vessel/slosh tuning passes and the hero copy fade. Detail in [progress-archive/2026-08.md](progress-archive/2026-08.md).
 - 2026-08-24 — Site motion pass, skyline PNG restores, Impeccable audit / harden / optimize. Same archive.
 
 ---

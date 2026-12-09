@@ -71,8 +71,8 @@ export function QuoteForm({
         it.description || it.price
           ? it
           : [
-              { description: 'Service / deliverable one — brief scope summary 項目一（簡述範圍）', qty: '1', price: '0.00' },
-              { description: 'Service / deliverable two — optional second line 項目二（可刪）', qty: '1', price: '0.00' },
+              { description: 'Service / deliverable one 項目一\n- Scope detail 範圍細項\n- Second detail 第二細項', qty: '1', price: '0.00' },
+              { description: 'Service / deliverable two 項目二（可刪）', qty: '1', price: '0.00' },
             ][i] ?? it,
       ),
     )
@@ -161,7 +161,9 @@ export function QuoteForm({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">Line items</span>
+          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">
+            Line items <span className="normal-case tracking-normal">· first line = title, next lines = details, start with “-” for bullets 第一行為標題，其後為細項</span>
+          </span>
           {!locked && (
             <div className="flex items-center gap-4">
               <button type="button" onClick={loadSample} className="text-xs text-text-muted underline-offset-2 hover:text-signal hover:underline">
@@ -175,8 +177,15 @@ export function QuoteForm({
         </div>
         <div className="space-y-2">
           {items.map((it, i) => (
-            <div key={i} className="grid grid-cols-[1fr_80px_120px_32px] gap-2">
-              <input value={it.description} onChange={(e) => setItem(i, { description: e.target.value })} disabled={locked} className={inputCls} placeholder={i === 0 ? 'System development, UI/UX design…' : 'Description'} />
+            <div key={i} className="grid grid-cols-[1fr_80px_120px_32px] items-start gap-2">
+              <textarea
+                value={it.description}
+                onChange={(e) => setItem(i, { description: e.target.value })}
+                disabled={locked}
+                rows={Math.min(6, Math.max(2, it.description.split('\n').length))}
+                className={`${inputCls} resize-y leading-relaxed`}
+                placeholder={i === 0 ? 'Website redesign 網站重設計\n- 8 pages, bilingual\n- Responsive layout' : 'Item title\n- detail (optional)'}
+              />
               <input value={it.qty} onChange={(e) => setItem(i, { qty: e.target.value })} disabled={locked} type="number" min="1" className={inputCls} placeholder="Qty" />
               <input value={it.price} onChange={(e) => setItem(i, { price: e.target.value })} disabled={locked} type="number" step="0.01" min="0" className={inputCls} placeholder="Unit price" />
               <button

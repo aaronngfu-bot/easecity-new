@@ -9,6 +9,7 @@ import { prisma } from '@/lib/db'
 import { getStripe } from '@/lib/stripe'
 import { nextDocumentNumber } from '@/lib/doc-numbers'
 import { quoteEmailHtml } from '@/lib/commerce-emails'
+import { descriptionTitle } from '@/lib/quote-description'
 import type { Language } from '@/i18n/translations'
 
 /**
@@ -40,7 +41,8 @@ function parseItems(raw: unknown): QuoteItemInput[] {
     const p = Number(unitPrice)
     if (!Number.isFinite(q) || q < 1 || q > 100000) throw new Error('Invalid quantity')
     if (!Number.isFinite(p) || p < 0) throw new Error('Invalid unit price')
-    return { description: description.trim().slice(0, 500), qty: Math.round(q), unitPrice: Math.round(p) }
+    // First line = item title, further lines = details (see quote-description).
+    return { description: description.trim().slice(0, 1500), qty: Math.round(q), unitPrice: Math.round(p) }
   })
 }
 
@@ -132,6 +134,51 @@ export async function updateQuote(id: string, input: {
   return { ok: true }
 }
 
+/** Our signatory on the PDF. Editable at any status: countersigning after
+ *  the client has signed is the normal order of events. The signature image
+ *  must live on our Blob store — the PDF builder fetches it server-side. */
+export async function updateQuoteIssuer(id: string, input: {
+  name: string
+  email: string
+  title: string
+  signatureUrl: string | null
+  chop: boolean
+}) {
+  await assertAdmin()
+  const existing = await prisma.quote.findUnique({ where: { id } })
+  if (!existing) throw new Error('Quote not found')
+
+  const email = input.email.trim()
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Invalid email')
+  const signatureUrl = input.signatureUrl?.trim() || null
+  if (signatureUrl) {
+    let host = ''
+    try {
+      const u = new URL(signatureUrl)
+      host = u.protocol === 'https:' ? u.hostname : ''
+    } catch { /* invalid */ }
+    if (!host.endsWith('.public.blob.vercel-storage.com')) throw new Error('Signature must be uploaded here')
+  }
+
+  await prisma.quote.update({
+    where: { id },
+    data: {
+      issuerName: input.name.trim().slice(0, 120) || null,
+      issuerEmail: email.slice(0, 255) || null,
+      issuerTitle: input.title.trim().slice(0, 120) || null,
+      issuerSignatureUrl: signatureUrl,
+      issuerSignedAt: !signatureUrl
+        ? null
+        : signatureUrl === existing.issuerSignatureUrl
+          ? existing.issuerSignedAt
+          : new Date(),
+      issuerChop: !!input.chop,
+    },
+  })
+  revalidatePath(`/admin/quotes/${id}`)
+  return { ok: true }
+}
+
 /** Marks the quote sent and emails the client: PDF attachment (print-and-sign
  * copy with blank signature block) + the magic link for online signing. */
 export async function sendQuote(id: string) {
@@ -152,7 +199,7 @@ export async function sendQuote(id: string) {
     number: quote.number,
     clientName: quote.clientName,
     items: items.map((it) => ({
-      description: it.description,
+      description: descriptionTitle(it.description),
       qty: it.qty,
       lineTotal: formatMoney(it.qty * it.unitPrice, quote.currency),
     })),
@@ -164,23 +211,13 @@ export async function sendQuote(id: string) {
 
   if (process.env.RESEND_API_KEY) {
     const { Resend } = await import('resend')
-    const { buildQuotePdf } = await import('@/lib/pdf-docs')
+    const { quotePdfFromRecord } = await import('@/lib/quote-pdf')
     const resend = new Resend(process.env.RESEND_API_KEY)
     const fromEmail = process.env.AUTH_EMAIL_FROM || 'EaseCity <onboarding@resend.dev>'
 
-    // Print-and-sign copy: blank signature block, no online signature baked in.
-    // PDFs are English-only by default (pass language when a client asks).
-    const pdfBytes = await buildQuotePdf({
-      number: quote.number,
-      clientName: quote.clientName,
-      clientEmail: quote.clientEmail,
-      currency: quote.currency,
-      items,
-      notes: quote.notes,
-      issuedAt: quote.createdAt,
-      validUntil: quote.validUntil,
-      signature: null,
-    })
+    // Print-and-sign copy: client signature block blank; our signatory and
+    // chop as issued. PDFs are English-only by default.
+    const pdfBytes = await quotePdfFromRecord(quote, { withClientSignature: false })
 
     const sent = await resend.emails.send({
       from: fromEmail,
@@ -327,7 +364,7 @@ export async function confirmQuote(id: string, token: string, signature?: {
         price_data: {
           currency: quote.currency,
           unit_amount: it.unitPrice,
-          product_data: { name: it.description.slice(0, 200) },
+          product_data: { name: descriptionTitle(it.description).slice(0, 200) },
         },
       })),
       success_url: `${baseUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}`,

@@ -156,6 +156,13 @@ model Quote {
   signaturePng    String? // 手繪簽名 data URI (PNG base64)
   signedPdfUrl    String? // 客戶回傳的已簽 PDF（Vercel Blob URL）
   signedPdfName   String? // 原始檔名
+  // 我方簽發人（每張報價單可不同；空白則用後台設定的報價聯絡人）
+  issuerName         String?
+  issuerEmail        String?
+  issuerTitle        String?
+  issuerSignatureUrl String? // 我方簽名圖片（Vercel Blob URL）
+  issuerSignedAt     DateTime? // 上載／更新簽名的時間，印於我方「日期」
+  issuerChop         Boolean   @default(false) // 客戶版 PDF 是否蓋公司印章
   confirmedAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt

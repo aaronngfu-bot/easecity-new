@@ -14,7 +14,7 @@ const ALLOWED = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/av
 
 /** Folders inside the blob store. Anything else is rejected, so a caller cannot
  *  choose a path. */
-export const UPLOAD_PREFIXES = ['blog', 'site'] as const
+export const UPLOAD_PREFIXES = ['blog', 'site', 'docs'] as const
 export type UploadPrefix = (typeof UPLOAD_PREFIXES)[number]
 
 export type UploadResult =

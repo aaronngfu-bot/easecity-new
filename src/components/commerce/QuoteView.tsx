@@ -5,6 +5,7 @@ import { useLanguage } from '@/context/LanguageContext'
 import { ConfirmQuoteButton } from '@/components/commerce/ConfirmQuoteButton'
 import { PdfButton } from '@/components/commerce/PdfButtons'
 import { SignedPdfUpload } from '@/components/commerce/SignedPdfUpload'
+import { splitDescription } from '@/lib/quote-description'
 
 /**
  * Customer-facing quote document view (client): all copy follows the SITE's
@@ -154,9 +155,27 @@ export function QuoteView({
             <tbody className="divide-y divide-border/50">
               {quote.items.map((it, i) => (
                 <tr key={i} className="transition-colors hover:bg-bg-base/60">
-                  <td className="py-3.5 pl-4 pr-3 text-sm leading-relaxed text-text-primary">{it.description}</td>
-                  <td className="px-3 py-3.5 text-right text-sm tabular-nums text-text-secondary">{it.qty}</td>
-                  <td className="py-3.5 pl-3 pr-4 text-right text-sm font-semibold tabular-nums text-text-primary">{money(it.qty * it.unitPrice)}</td>
+                  <td className="py-3.5 pl-4 pr-3 align-top text-sm leading-relaxed text-text-primary">
+                    {(() => {
+                      const { title, details } = splitDescription(it.description)
+                      return (
+                        <>
+                          <p>{title}</p>
+                          {details.length > 0 && (
+                            <ul className="mt-1 space-y-0.5 text-xs leading-relaxed text-text-muted">
+                              {details.map((d, j) => (
+                                <li key={j} className={d.bullet ? 'relative pl-3 before:absolute before:left-0 before:content-["•"]' : undefined}>
+                                  {d.text}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </>
+                      )
+                    })()}
+                  </td>
+                  <td className="px-3 py-3.5 text-right align-top text-sm tabular-nums text-text-secondary">{it.qty}</td>
+                  <td className="py-3.5 pl-3 pr-4 text-right align-top text-sm font-semibold tabular-nums text-text-primary">{money(it.qty * it.unitPrice)}</td>
                 </tr>
               ))}
             </tbody>
@@ -268,9 +287,9 @@ export function QuoteView({
             <Phone className="h-3.5 w-3.5 text-signal" aria-hidden />
             3997 1396
           </a>
-          <a href="mailto:admin@easecity.hk" className="inline-flex items-center gap-1.5 transition-colors hover:text-signal">
+          <a href="mailto:info@easecity.hk" className="inline-flex items-center gap-1.5 transition-colors hover:text-signal">
             <Mail className="h-3.5 w-3.5 text-signal" aria-hidden />
-            admin@easecity.hk
+            info@easecity.hk
           </a>
         </div>
       </div>

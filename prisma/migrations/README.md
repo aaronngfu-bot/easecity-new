@@ -24,3 +24,13 @@ This migration is intentionally additive/idempotent for the existing Neon databa
 - Adds `EmailOtpChallenge.purpose` if missing from a pre-baseline schema.
 - Adds the `EmailOtpChallenge_email_purpose_createdAt_idx` index if missing.
 - Creates `StripeWebhookEvent` and indexes if missing.
+
+## 20261209120000_quote_issuer
+
+Adds our-side signatory fields to `Quote` (`issuerName`, `issuerEmail`, `issuerTitle`, `issuerSignatureUrl`, `issuerSignedAt`, `issuerChop`), edited per quote in `/admin/quotes/[id]` and printed on the quote PDF.
+
+Additive and idempotent (`ADD COLUMN IF NOT EXISTS`). Apply to the existing database with:
+
+```bash
+npx prisma db execute --file prisma/migrations/20261209120000_quote_issuer/migration.sql --schema prisma/schema.prisma
+```

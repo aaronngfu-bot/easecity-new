@@ -4,6 +4,8 @@ import { authOptions } from '@/lib/auth'
 import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { QuoteForm } from '@/components/admin/QuoteForm'
+import { QuoteIssuerPanel } from '@/components/admin/QuoteIssuerPanel'
+import { getCompanyPayDetails } from '@/lib/company-details'
 
 export default async function EditQuotePage({ params }: { params: Promise<{ id: string }> }) {
   const session = await getServerSession(authOptions)
@@ -14,9 +16,10 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
 
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) notFound()
+  const company = await getCompanyPayDetails()
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6">
       <div>
         <p className="label-mono mb-2 text-signal">ADMIN.QUOTES</p>
         <h1 className="font-display text-3xl font-semibold tracking-[-0.05em] text-text-primary">{quote.number}</h1>
@@ -51,6 +54,21 @@ export default async function EditQuotePage({ params }: { params: Promise<{ id: 
             paymentMode: quote.paymentMode,
             status: quote.status,
           }}
+        />
+      </div>
+      <div className="rounded-lg border border-border bg-bg-surface p-6">
+        <QuoteIssuerPanel
+          quoteId={quote.id}
+          initial={{
+            name: quote.issuerName,
+            email: quote.issuerEmail,
+            title: quote.issuerTitle,
+            signatureUrl: quote.issuerSignatureUrl,
+            chop: quote.issuerChop,
+          }}
+          defaults={{ name: company.contactName, email: company.contactEmail, title: company.contactTitle }}
+          chopUrl={company.companyChopUrl}
+          defaultLang={quote.language === 'en' ? 'en' : 'zh'}
         />
       </div>
     </div>

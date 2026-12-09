@@ -3,6 +3,15 @@
 所有從 Cursor 介入到目前狀態的實際改動記錄。
 最後更新：2026-08-31
 
+## 2026-12-09 — 報價單 PDF：保障性條款重寫、版面由 3 頁減至 2 頁、圖標對齊
+
+- 預設條款由 10 條擴充為 19 條（中英各一版），以雙欄小字排版，每條有粗體標題；條款若放不下一頁，字級會由 7.2pt 自動遞減至 6.6pt。付款及銀行資料移到第 1 頁總額左邊；刪除與總額重複的小計；頁尾改為「單號／說明／第 n 頁，共 N 頁」一行；報價單頁尾不再印「請保留 7 年」（收據保留）。聯絡圖標改用網頁版同一套 lucide 圖示，並按大楷字高置中。已驗證：`tsc` 及 `next build` 通過。
+- 中文字型修正：Noto Sans TC 原為 CFF 格式 OTF，卻以 TrueType（`CIDFontType2`）嵌入，在 MuPDF 類閱讀器顯示錯字；改用 fontTools 轉換的 TTF（字形補齊 4 bytes，避免 fontkit 子集在 short `loca` 下截斷），並開啟子集嵌入，PDF 由約 5MB 降至 30–120KB。中文換行改為逐字斷行，並避免標點落在行首。已用 MuPDF 及 PDFium 驗證，子集內沒有損壞字形。
+- 線上編輯報價單 PDF：`/admin/quotes/[id]` 新增「我方簽發」面板，可填姓名、電郵、職稱，上載簽名圖片（瀏覽器自動去除白紙底色），選擇是否加蓋公司印章，並即時預覽中英文 PDF 及下載；資料存於新增的 `Quote.issuer*` 欄位（migration `20261209120000_quote_issuer`，只新增欄位）。客戶連結及電郵附件均使用已儲存的版本；只有管理員可用 `chop=` 覆寫印章。
+- 項目描述改為「第一行標題＋細項（`-` 開頭為項目符號）」，PDF、客戶網頁及後台表單一致；中英混排時英文改用 Helvetica；負責人資料移至右上角；付款資料新增轉數快識別碼、付款參考編號及網上付款；可設定不顯示地址；項目過多時表格自動延續到下一頁。
+- 修正後台設定：聯絡人姓名／電郵／職銜及公司印章網址從未被儲存（API schema 漏了這些欄位）。
+- 對外聯絡電郵 `admin@easecity.hk` 全部改為 `info@easecity.hk`（內部通知收件人預設值不變）；付款條款預設值改為「50% 訂金，餘額發票後 14 天內」，與條款第 4 條一致。
+
 ## 2026-08-31 — 修復 dev server `.next` 損毀、`/ec-share` 首屏在大尺寸螢幕不再留過大空隙
 
 - **`.next` 損毀導致頁面完全無樣式**：使用者回報「產品頁首個 section 大尺寸留白太大」，實際檢查時發現 `.editorial_hero__57Eoa` 的 `getComputedStyle` 顯示 `display: block`、`min-height: 0`、無 padding——`editorial.module.css` 整個沒生效。追查發現頁面引用的 `/_next/static/css/app/(public)/ec-share/page.css` 回傳 404。根因是上一個 session 曾在 `next dev` 仍在跑的同時執行 `next build`，兩者共用同一個 `.next` 目錄，當時已知會撞出無關的 `MODULE_NOT_FOUND`，但沒有徹底清除留下的殘留狀態，讓 dev server 之後持續生成/提供錯誤或缺失的 CSS chunk。修法：關掉舊的 dev server process、刪除整個 `.next`、重新啟動，CSS chunk 正常編譯，頁面樣式恢復。
