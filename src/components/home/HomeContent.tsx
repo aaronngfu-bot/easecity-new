@@ -429,7 +429,7 @@ export function HomeContent() {
                 </button>
               </div>
               <p className="scrub-sub mt-5 text-sm text-[var(--text-muted)]">
-                <a href="mailto:admin@easecity.hk" className="underline decoration-[var(--border-color)] underline-offset-4 transition-colors hover:text-[var(--signal)] hover:decoration-[var(--signal)]">
+                <a href="mailto:info@easecity.hk" className="underline decoration-[var(--border-color)] underline-offset-4 transition-colors hover:text-[var(--signal)] hover:decoration-[var(--signal)]">
                   {c.homeCtaEmail}
                 </a>
               </p>

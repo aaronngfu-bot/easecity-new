@@ -93,10 +93,10 @@ export function CommandPalette() {
       plan('/pricing#business', 'Business — $49/mo', 'Team sharing and audit log', ShieldCheck),
       plan('/pricing#enterprise', 'Enterprise — Contact us', 'SSO, RBAC, on-prem options', Building2),
 
-      action('copy-email', 'Copy contact email', 'admin@easecity.hk → clipboard', MailIcon, async () => {
+      action('copy-email', 'Copy contact email', 'info@easecity.hk → clipboard', MailIcon, async () => {
         try {
-          await navigator.clipboard.writeText('admin@easecity.hk')
-          fire('easecity:toast', { message: 'admin@easecity.hk copied' })
+          await navigator.clipboard.writeText('info@easecity.hk')
+          fire('easecity:toast', { message: 'info@easecity.hk copied' })
         } catch {
           fire('easecity:toast', { message: 'Copy failed — try again' })
         }

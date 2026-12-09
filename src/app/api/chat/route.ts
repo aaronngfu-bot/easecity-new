@@ -85,9 +85,9 @@ const REPLIES: Reply[] = [
   {
     keywords: ['contact', 'email', 'human', '人', '客服', '聯絡', '联络', 'email us', 'phone'],
     answer: {
-      en: 'You can reach a human two ways: tap "Talk to a human" at the top of this chat to leave a question (our team gets notified instantly and replies here), or email admin@easecity.hk. Either way you will hear back within one business day.',
-      zh: '聯絡真人有兩個方法：點此對話頂部的「聯絡線上客服」留下問題（我們的團隊會即時收到通知並在此回覆你），或電郵 admin@easecity.hk。無論哪種方式，都會在一個工作天內回覆。',
-      'zh-CN': '联系真人有两个方法：点此对话顶部的「联系在线客服」留下问题（我们的团队会即时收到通知并在此回复你），或电邮 admin@easecity.hk。无论哪种方式，都会在一个工作天内回复。',
+      en: 'You can reach a human two ways: tap "Talk to a human" at the top of this chat to leave a question (our team gets notified instantly and replies here), or email info@easecity.hk. Either way you will hear back within one business day.',
+      zh: '聯絡真人有兩個方法：點此對話頂部的「聯絡線上客服」留下問題（我們的團隊會即時收到通知並在此回覆你），或電郵 info@easecity.hk。無論哪種方式，都會在一個工作天內回覆。',
+      'zh-CN': '联系真人有两个方法：点此对话顶部的「联系在线客服」留下问题（我们的团队会即时收到通知并在此回复你），或电邮 info@easecity.hk。无论哪种方式，都会在一个工作天内回复。',
     },
   },
   {

@@ -286,8 +286,8 @@ export default function PillNav({ items, className = '' }: PillNavProps) {
             <a href="tel:+85239971396" className="mobile-menu-contact-link" tabIndex={mobileMenuOpen ? 0 : -1}>
               3997 1396
             </a>
-            <a href="mailto:admin@easecity.hk" className="mobile-menu-contact-link" tabIndex={mobileMenuOpen ? 0 : -1}>
-              admin@easecity.hk
+            <a href="mailto:info@easecity.hk" className="mobile-menu-contact-link" tabIndex={mobileMenuOpen ? 0 : -1}>
+              info@easecity.hk
             </a>
           </div>
           <div className="mobile-menu-foot-row">

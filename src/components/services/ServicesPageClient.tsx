@@ -300,9 +300,9 @@ export function ServicesPageClient({ images: allImages }: { images: AllSiteImage
                   <button type="button" onClick={() => setQuoteOpen(true)} className={s.primary}>
                     {c.requestQuote}
                   </button>
-                  <a href="mailto:admin@easecity.hk" className={s.mail}>
+                  <a href="mailto:info@easecity.hk" className={s.mail}>
                     <Mail size={15} />
-                    {c.contactEmailHint} admin@easecity.hk
+                    {c.contactEmailHint} info@easecity.hk
                   </a>
                 </div>
               </div>

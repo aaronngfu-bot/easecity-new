@@ -53,9 +53,9 @@ export function Footer() {
                 <Phone size={14} className="text-signal/70" aria-hidden />
                 3997 1396
               </a>
-              <a href="mailto:admin@easecity.hk" className="flex items-center gap-2 transition-colors hover:text-signal">
+              <a href="mailto:info@easecity.hk" className="flex items-center gap-2 transition-colors hover:text-signal">
                 <Mail size={14} className="text-signal/70" aria-hidden />
-                admin@easecity.hk
+                info@easecity.hk
               </a>
               <p className="flex items-start gap-2 text-xs leading-relaxed text-text-muted">
                 <MapPin size={14} className="mt-0.5 shrink-0 text-signal/70" aria-hidden />

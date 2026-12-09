@@ -123,9 +123,9 @@ export const CANNED_TEMPLATES: CannedTemplate[] = [
     id: 'closing',
     label: { en: 'Wrap up', zh: '結束對話', 'zh-CN': '结束对话' },
     body: {
-      en: 'Glad I could help! You can reopen this chat any time, or email admin@easecity.hk. Have a great day.',
-      zh: '很高興幫到你！隨時可以重新打開此對話，或電郵 admin@easecity.hk。祝你有愉快的一天。',
-      'zh-CN': '很高兴帮到你！随时可以重新打开此对话，或电邮 admin@easecity.hk。祝你有愉快的一天。',
+      en: 'Glad I could help! You can reopen this chat any time, or email info@easecity.hk. Have a great day.',
+      zh: '很高興幫到你！隨時可以重新打開此對話，或電郵 info@easecity.hk。祝你有愉快的一天。',
+      'zh-CN': '很高兴帮到你！随时可以重新打开此对话，或电邮 info@easecity.hk。祝你有愉快的一天。',
     },
   },
 ]

@@ -62,7 +62,7 @@ export function ReceiptView({ receipt, token, language: languageProp }: { receip
               Ease<span className="text-signal-light">City</span>
             </p>
             <p className="mt-1 text-xs text-text-muted">EaseCity Technologies Limited</p>
-            <p className="text-xs text-text-muted">admin@easecity.hk</p>
+            <p className="text-xs text-text-muted">info@easecity.hk</p>
           </div>
           <div className="text-right">
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-text-muted">{t.receipt}</p>
@@ -105,9 +105,9 @@ export function ReceiptView({ receipt, token, language: languageProp }: { receip
             <Phone className="h-3.5 w-3.5 text-signal" aria-hidden />
             3997 1396
           </a>
-          <a href="mailto:admin@easecity.hk" className="inline-flex items-center gap-1.5 transition-colors hover:text-signal">
+          <a href="mailto:info@easecity.hk" className="inline-flex items-center gap-1.5 transition-colors hover:text-signal">
             <Mail className="h-3.5 w-3.5 text-signal" aria-hidden />
-            admin@easecity.hk
+            info@easecity.hk
           </a>
         </div>
       </div>

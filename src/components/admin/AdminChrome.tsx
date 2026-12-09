@@ -63,8 +63,8 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
             <a href="tel:+85239971396" className="block transition-colors hover:text-signal">
               3997 1396
             </a>
-            <a href="mailto:admin@easecity.hk" className="block transition-colors hover:text-signal">
-              admin@easecity.hk
+            <a href="mailto:info@easecity.hk" className="block transition-colors hover:text-signal">
+              info@easecity.hk
             </a>
           </div>
           <Link

@@ -32,10 +32,10 @@ export function quoteEmailHtml(opts: {
   const heading = cn ? '您的报价单' : zh ? '你的報價單' : 'Your quotation'
   const attachNote = hasAttachment
     ? (cn
-      ? '<p style="margin:0 0 14px; font-size:13px; color:#5f7370;">附上 PDF 版本，可列印簽名後掃描回傳至 admin@easecity.hk — 或點下方按鈕線上簽署。</p>'
+      ? '<p style="margin:0 0 14px; font-size:13px; color:#5f7370;">附上 PDF 版本，可列印簽名後掃描回傳至 info@easecity.hk — 或點下方按鈕線上簽署。</p>'
       : zh
-        ? '<p style="margin:0 0 14px; font-size:13px; color:#5f7370;">附上 PDF 版本，可列印簽名後掃描回傳至 admin@easecity.hk — 或點下方按鈕線上簽署。</p>'
-        : '<p style="margin:0 0 14px; font-size:13px; color:#5f7370;">A PDF copy is attached — print, sign and return it to admin@easecity.hk, or confirm online with the button below.</p>')
+        ? '<p style="margin:0 0 14px; font-size:13px; color:#5f7370;">附上 PDF 版本，可列印簽名後掃描回傳至 info@easecity.hk — 或點下方按鈕線上簽署。</p>'
+        : '<p style="margin:0 0 14px; font-size:13px; color:#5f7370;">A PDF copy is attached — print, sign and return it to info@easecity.hk, or confirm online with the button below.</p>')
     : ''
   const rows = items
     .map(

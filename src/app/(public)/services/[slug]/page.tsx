@@ -86,10 +86,10 @@ export default function ServiceDetailPage({ params }: { params: { slug: string }
                   <ArrowUpRight size={16} />
                 </button>
                 <a
-                  href={`mailto:admin@easecity.hk?subject=${encodeURIComponent(`${subject}`)}`}
+                  href={`mailto:info@easecity.hk?subject=${encodeURIComponent(`${subject}`)}`}
                   className="flex w-full items-center justify-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--signal)] hover:text-[var(--signal)]"
                 >
-                  {c.contactEmailHint} admin@easecity.hk
+                  {c.contactEmailHint} info@easecity.hk
                 </a>
               </div>
             </div>
