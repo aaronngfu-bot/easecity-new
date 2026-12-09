@@ -518,7 +518,9 @@ const TC_FLOOR = 94 // lowest baseline; footer rule sits at 82
  *  is its heading. Admin-entered T&C in the older one-paragraph-per-clause
  *  style simply renders without headings. */
 function parseClauses(text: string): { heading: string | null; body: string }[] {
+  // Pasted text (Word, Windows) arrives with \r\n; Helvetica cannot encode \r.
   return text
+    .replace(/\r\n?/g, '\n')
     .split(/\n\s*\n/)
     .map((b) => b.trim())
     .filter(Boolean)
@@ -579,13 +581,13 @@ function flowTerms(
 }
 
 /** T&C section from topY on `page`: heading + rule, then the clause flow. */
-function drawTerms(doc: PDFDocument, ctx: Ctx, lang: PdfLanguage, page: import('pdf-lib').PDFPage, topY: number, text: string) {
+function drawTerms(doc: PDFDocument, ctx: Ctx, lang: PdfLanguage, page: import('pdf-lib').PDFPage, topY: number, text: string, fixedSize?: number) {
   const M = 54
   ctx.label(page, L(lang, 'terms'), '', M, topY, 10)
   page.drawLine({ start: { x: M, y: topY - 10 }, end: { x: 595 - M, y: topY - 10 }, thickness: LINE_HAIR, color: HAIR })
   const clauses = parseClauses(text)
   const colTop = topY - 26
-  const size = TC_SIZES.find((s) => flowTerms(ctx, clauses, colTop, s, null) === 0) ?? TC_SIZES[0]
+  const size = fixedSize ?? TC_SIZES.find((s) => flowTerms(ctx, clauses, colTop, s, null) === 0) ?? TC_SIZES[0]
   flowTerms(ctx, clauses, colTop, size, { doc, page })
 }
 
@@ -627,6 +629,10 @@ interface SalesDocOpts extends BaseDoc {
   withChop?: boolean // stamp the company chop on our signature line
   chopUrlOverride?: string | null // test/preview: draw chop from this data URI instead of the SiteSetting URL
   signature?: { pngDataUri: string; signerName: string; signedAt: Date } | null
+  // Review previews only: render a draft T&C text, and/or at a fixed size
+  // (flowing onto extra pages) instead of shrinking it to fit one page.
+  termsOverride?: string
+  termsSize?: number
 }
 
 export function buildQuotePdf(opts: SalesDocOpts): Promise<Uint8Array> {
@@ -955,7 +961,9 @@ async function buildSalesDocPdf(
   // One continuous flow — the T&C start directly under whatever overflowed,
   // and only spill onto another page if they genuinely run out of room.
   // Admin-configured T&C wins; otherwise the default for the doc language.
-  const terms = invoice ? null : company.termsAndConditions || (lang === 'zh' ? DEFAULT_TERMS_ZH : DEFAULT_TERMS_EN)
+  const terms = invoice
+    ? null
+    : opts.termsOverride || company.termsAndConditions || (lang === 'zh' ? DEFAULT_TERMS_ZH : DEFAULT_TERMS_EN)
   if (paymentOnPage2 || !notesFit || terms) {
     const p2 = doc.addPage([595, 842])
     let ty = 790
@@ -965,7 +973,7 @@ async function buildSalesDocPdf(
       ty -= 18
       ty = ctx.wrap(p2, notes, M, ty, 595 - M * 2, 9.5, { lineHeight: 14.7 }) - 16
     }
-    if (terms) drawTerms(doc, ctx, lang, p2, ty, terms)
+    if (terms) drawTerms(doc, ctx, lang, p2, ty, terms, opts.termsSize)
   }
 
   drawFooters(

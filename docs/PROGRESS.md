@@ -174,6 +174,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 
 ## Recent changes log
 
+- 2026-12-09 — T&C review pack: deal changes from the legal pass pulled back off the live quotes pending approval (live = wording-only, `docs/legal/quotation-terms/terms_source.py`); two-stage bilingual redline, clean Word draft with pending figures and solicitor flags (cl. 11, 12, 16), proposed delivery/acceptance procedure and non-solicitation fee basis, 6.6pt vs 8.5pt print comparison. PDF parser now tolerates `\r\n` in pasted T&C.
+
 - 2026-12-09 — T&C legal-drafting pass (EN + 繁中): definitions line added; grammar fixes ("earlier of … and …", "infringe … or breach any law"); s.15 Cap. 528 framed as the parties' agreement; interest before and after judgment; legal costs on a full indemnity basis; withholding gross-up; cure period and insolvency events on termination; force-majeure long-stop (60 days); notices by email; non-solicitation fee as a reasonable pre-estimate. Still fits page 2 (EN 6.6pt, ZH 7.2pt).
 
 - 2026-12-09 — Invoices + full document lifecycle in admin: `Invoice` model (migration `20261209150000_invoices`), invoice list / new / detail with signatory panel and PDF; create + delete for quotes, orders, invoices and receipts; receipts issue from an invoice or standalone. Document numbers now `EC-<KIND>-<YYMM>-<4 random>` (not a running count). PDF: total is a full-width row, bank details bottom-aligned above the signature block, currency stated once in column headers, receipt items listed once; quotes valid one month after issue by default.
