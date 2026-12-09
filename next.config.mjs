@@ -24,6 +24,16 @@ const nextConfig = {
           },
         ],
       },
+      // The admin quote editor previews the PDF in an iframe; later rules
+      // override earlier ones for the same key, so only this route is framable,
+      // and only by our own origin.
+      {
+        source: '/api/quote/:id/pdf',
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
+        ],
+      },
     ]
   },
 
