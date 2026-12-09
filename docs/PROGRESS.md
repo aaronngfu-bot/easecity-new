@@ -174,6 +174,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 
 ## Recent changes log
 
+- 2026-12-09 — Quote PDF follow-up (deployed from `main`): letterhead rule follows the contact row so a hidden address closes the gap and page 1 lifts with it; "Prepared by" block and payment-reference row removed as duplicates; signatory email becomes the quote email's reply-to; quote PDF route framable same-origin for the admin preview.
+
 - 2026-12-09 — Quotation PDF: T&C rewritten (19 clauses, EN + 繁中) and set as two-column fine print that auto-fits one page; payment block moved beside the total on page 1 (quote now 2 pages, was 3); lucide contact icons centred on cap height; duplicate subtotal and footer contact row removed; page numbers added. CJK font converted to TrueType (fixes wrong glyphs in MuPDF viewers; PDFs ~5 MB → 30–120 KB); public contact email now `info@easecity.hk`. Then: per-quote online PDF editor (signatory, signature image, company chop, live preview), `Quote.issuer*` columns, multi-line item descriptions, FPS / reference payment rows, hideable address; settings save bug for contact + chop fixed.
 - 2026-08-31 — Cleared a corrupted `.next` (stale dev server was 404ing the `/ec-share` CSS chunk, so the page rendered fully unstyled); capped the `/ec-share` hero's `min-height` so it no longer over-stretches with empty space on tall monitors (2560×1440 measured; excess gap gone).
 - 2026-08-27 — `servicesCaseEcShare` split out from `ecShareHero`; hero plate `sizes` fixed and exact upload dimensions added to its admin-visible `shape` text; rounded corners added to the `/ec-share` hero plate and scene mosaic (services case cards already had them; services' full-width hero band deliberately left square).
