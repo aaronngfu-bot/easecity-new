@@ -32,11 +32,14 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
   const invoice = await prisma.invoice.findUnique({ where: { id } })
   if (!invoice) notFound()
-  const [company, quote, receipt, events] = await Promise.all([
+  const [company, quote, receipt, events, po] = await Promise.all([
     getCompanyPayDetails(),
     invoice.quoteId ? prisma.quote.findUnique({ where: { id: invoice.quoteId }, select: { id: true, number: true, paymentTermsKind: true } }) : null,
     prisma.receipt.findFirst({ where: { invoiceId: invoice.id, status: { not: 'void' } }, select: { id: true, number: true, issuedAt: true } }),
     docEvents('invoice', invoice.id),
+    invoice.quoteId && invoice.poNumber
+      ? prisma.purchaseOrder.findUnique({ where: { quoteId_number: { quoteId: invoice.quoteId, number: invoice.poNumber } }, select: { id: true } })
+      : null,
   ])
 
   const items = readLineItems(invoice.items)
@@ -97,7 +100,11 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           </InfoSection>
 
           <InfoSection title={ti.sections.references}>
-            <InfoRow label={ti.poNumber}>{invoice.poNumber ? <span className="font-mono">{invoice.poNumber}</span> : '—'}</InfoRow>
+            <InfoRow label={ti.poNumber}>
+              {!invoice.poNumber ? '—'
+                : po ? <Link href={`/admin/purchase-orders/${po.id}`} className="font-mono text-signal hover:underline">{invoice.poNumber}</Link>
+                  : <span className="font-mono">{invoice.poNumber}</span>}
+            </InfoRow>
             <InfoRow label={ti.quotation}>
               {quote ? <Link href={`/admin/quotes/${quote.id}`} className="font-mono text-signal hover:underline">{quote.number}</Link> : '—'}
             </InfoRow>

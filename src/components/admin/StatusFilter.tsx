@@ -9,6 +9,8 @@ export const STATUS_ORDER: Record<DocKind, string[]> = {
   invoice: ['draft', 'sent', 'overdue', 'paid', 'void'],
   order: ['created', 'pending_payment', 'paid', 'fulfilled', 'completed', 'expired', 'cancelled', 'refunded'],
   receipt: ['issued', 'void'],
+  po: ['open', 'completed', 'cancelled'],
+  poStage: ['pending', 'in_progress', 'delivered', 'completed'],
 }
 
 /** Accepts only a known status for the kind; anything else means "all". */
@@ -33,14 +35,23 @@ export function StatusFilter({
   counts,
   active,
   basePath,
+  keep,
 }: {
   kind: DocKind
   lang: AdminLang
   counts: Record<string, number>
   active: string | null
   basePath: string
+  /** Other query parameters to keep on the chip links (e.g. a search). */
+  keep?: Record<string, string>
 }) {
   const t = adminT(lang).statusGuide
+  const href = (status: string | null) => {
+    const p = new URLSearchParams(Object.entries(keep ?? {}).filter(([, v]) => v))
+    if (status) p.set('status', status)
+    const qs = p.toString()
+    return qs ? `${basePath}?${qs}` : basePath
+  }
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
   const shown = STATUS_ORDER[kind].filter((s) => counts[s] || s === active)
   const chip = (on: boolean) =>
@@ -52,11 +63,11 @@ export function StatusFilter({
   return (
     <div className="space-y-2">
       <nav aria-label={t.filter} className="flex flex-wrap items-center gap-1.5">
-        <Link href={basePath} className={chip(!active)} aria-current={!active ? 'page' : undefined}>
+        <Link href={href(null)} className={chip(!active)} aria-current={!active ? 'page' : undefined}>
           {t.all} {count(total)}
         </Link>
         {shown.map((s) => (
-          <Link key={s} href={`${basePath}?status=${s}`} className={chip(active === s)} aria-current={active === s ? 'page' : undefined} title={statusLabel(kind, s, lang)[1]}>
+          <Link key={s} href={href(s)} className={chip(active === s)} aria-current={active === s ? 'page' : undefined} title={statusLabel(kind, s, lang)[1]}>
             {statusLabel(kind, s, lang)[0]} {count(counts[s] ?? 0)}
           </Link>
         ))}

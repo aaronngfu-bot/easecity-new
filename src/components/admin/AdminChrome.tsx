@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
-  FileSpreadsheet, FileText, Image as ImageIcon, Inbox, LayoutDashboard, MessagesSquare, PenSquare,
+  ClipboardList, FileSpreadsheet, FileText, Image as ImageIcon, Inbox, LayoutDashboard, MessagesSquare, PenSquare,
   LogOut, Receipt, ScrollText, Settings, ShoppingCart, UserCircle, Users, type LucideIcon,
 } from 'lucide-react'
 import { signOut, useSession } from 'next-auth/react'
@@ -12,7 +12,7 @@ import { useLanguage } from '@/context/LanguageContext'
 import { adminT, toAdminLang, type AdminLang, type AdminStrings } from '@/lib/admin-i18n'
 import { SkipLink } from '@/components/a11y/SkipLink'
 
-type NavKey = 'dashboard' | 'users' | 'quotes' | 'orders' | 'invoices' | 'receipts' | 'support' | 'contacts' | 'blog' | 'media' | 'settings' | 'logs'
+type NavKey = 'dashboard' | 'users' | 'quotes' | 'purchaseOrders' | 'orders' | 'invoices' | 'receipts' | 'support' | 'contacts' | 'blog' | 'media' | 'settings' | 'logs'
 type NavItem = { href: string; key: NavKey; icon: LucideIcon }
 
 const NAV: { group: keyof AdminStrings['chrome']['groups'] | null; items: NavItem[] }[] = [
@@ -21,6 +21,7 @@ const NAV: { group: keyof AdminStrings['chrome']['groups'] | null; items: NavIte
     group: 'sales',
     items: [
       { href: '/admin/quotes', key: 'quotes', icon: FileText },
+      { href: '/admin/purchase-orders', key: 'purchaseOrders', icon: ClipboardList },
       { href: '/admin/invoices', key: 'invoices', icon: FileSpreadsheet },
       { href: '/admin/receipts', key: 'receipts', icon: Receipt },
       { href: '/admin/orders', key: 'orders', icon: ShoppingCart },

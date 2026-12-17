@@ -283,36 +283,6 @@ export async function quoteLink(id: string) {
   return { url: `${siteBase()}/quote/${id}?token=${encodeURIComponent(quote.quoteToken)}` }
 }
 
-/** Records acceptance by purchase order (T&C clause 2): the client's PO
- *  states our quotation number and matches scope, price and payment terms,
- *  so no signed quotation is needed. The caller confirms that match; a PO
- *  that differs must be agreed in writing first and is not recorded here. */
-export async function recordQuotePo(id: string, input: { poNumber: string; matches: boolean }) {
-  const session = await assertAdmin()
-  const quote = await prisma.quote.findUnique({ where: { id } })
-  if (!quote) throw new Error('Quote not found')
-  const poNumber = input.poNumber.trim().slice(0, 80)
-  if (!poNumber) throw new Error('Enter the PO number')
-  if (!input.matches) {
-    throw new Error('Only record a PO that matches this quotation — agree any difference in writing first')
-  }
-  if (['cancelled', 'paid'].includes(quote.status)) throw new Error('Quote is no longer open')
-  await freezeTerms(id)
-  await prisma.quote.update({
-    where: { id },
-    data: {
-      poNumber,
-      ...(['draft', 'sent'].includes(quote.status) && { status: 'confirmed', confirmedAt: new Date(), acceptedVia: 'po' }),
-    },
-  })
-  await prisma.invoice.updateMany({ where: { quoteId: id, poNumber: null }, data: { poNumber } })
-  await recordEvent('quote', id, 'po_recorded', staffActor(session),
-    `PO ${poNumber}${quote.poNumber && quote.poNumber !== poNumber ? ` (was ${quote.poNumber})` : ''} — number, scope, amount and payment terms checked`)
-  revalidatePath('/admin/quotes')
-  revalidatePath(`/admin/quotes/${id}`)
-  return { ok: true }
-}
-
 export async function cancelQuote(id: string) {
   const session = await assertAdmin()
   const quote = await prisma.quote.findUnique({ where: { id } })
@@ -435,6 +405,13 @@ export async function undoQuoteAcceptance(id: string, reason: string) {
     }
     if (quote.stripeSessionId) {
       await getStripe().checkout.sessions.expire(quote.stripeSessionId).catch(() => {})
+    }
+    if (quote.acceptedVia === 'po') {
+      const pos = await prisma.purchaseOrder.findMany({ where: { quoteId: id, status: { not: 'cancelled' } }, select: { id: true } })
+      for (const po of pos) {
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: 'cancelled' } })
+        await recordEvent('po', po.id, 'cancelled', staffActor(session), reason.trim().slice(0, 300))
+      }
     }
     const wasSent = await prisma.docEvent.count({ where: { docType: 'quote', docId: id, action: { in: ['sent', 'marked_sent'] } } })
     await prisma.quote.update({

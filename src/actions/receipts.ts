@@ -113,7 +113,11 @@ export async function issueManualReceipt(input: {
     await prisma.invoice.update({ where: { id: input.invoiceId }, data: { status: 'paid' } }).catch(() => {})
   }
   if (quoteId) {
-    await prisma.quote.update({ where: { id: quoteId }, data: { status: 'paid' } }).catch(() => {})
+    // Paying an unaccepted quote accepts and settles it; an accepted one is
+    // paid only once its receipts cover the total (stage-by-stage billing).
+    const q = await prisma.quote.findUnique({ where: { id: quoteId }, select: { status: true } })
+    if (q && ['draft', 'sent'].includes(q.status)) await prisma.quote.update({ where: { id: quoteId }, data: { status: 'paid' } }).catch(() => {})
+    else await syncQuoteStatus(quoteId)
   }
   if (orderId) {
     await prisma.order.update({ where: { id: orderId }, data: { status: 'paid' } }).catch(() => {})

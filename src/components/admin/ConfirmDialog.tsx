@@ -16,9 +16,12 @@ export function ConfirmDialog({
   onConfirm,
   onClose,
   form,
+  wide,
 }: {
   /** Body holds fields: wider, and a backdrop click does not discard them. */
   form?: boolean
+  /** Wider still, for forms with rows of fields. */
+  wide?: boolean
   open: boolean
   title: string
   body: React.ReactNode
@@ -46,7 +49,7 @@ export function ConfirmDialog({
   if (!open || typeof document === 'undefined') return null
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center whitespace-normal bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title" onClick={form ? undefined : onClose}>
-      <div className={`max-h-[90vh] w-full overflow-y-auto rounded-xl border border-border bg-bg-surface p-5 text-left shadow-xl ${form ? 'max-w-lg' : 'max-w-md'}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`max-h-[90vh] w-full overflow-y-auto rounded-xl border border-border bg-bg-surface p-5 text-left shadow-xl ${wide ? 'max-w-2xl' : form ? 'max-w-lg' : 'max-w-md'}`} onClick={(e) => e.stopPropagation()}>
         <p id="confirm-title" className="font-display text-lg font-semibold text-text-primary">{title}</p>
         <div className="mt-2 text-sm leading-relaxed text-text-secondary">{body}</div>
         <div className="mt-5 flex justify-end gap-2">

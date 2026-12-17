@@ -1,6 +1,6 @@
 import { prisma } from '@/lib/db'
 
-export type DocType = 'quote' | 'invoice' | 'receipt' | 'order'
+export type DocType = 'quote' | 'invoice' | 'receipt' | 'order' | 'po'
 
 export interface Actor {
   id?: string | null

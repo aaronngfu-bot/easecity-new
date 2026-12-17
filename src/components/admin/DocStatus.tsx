@@ -4,7 +4,7 @@ import { adminT, type AdminLang } from '@/lib/admin-i18n'
  * Status badges for quotes, invoices, orders and receipts, with what each
  * status means for staff (tooltip). Shared by list and detail pages.
  */
-export type DocKind = 'quote' | 'invoice' | 'order' | 'receipt'
+export type DocKind = 'quote' | 'invoice' | 'order' | 'receipt' | 'po' | 'poStage'
 type Tone = 'muted' | 'info' | 'warn' | 'ok' | 'danger'
 
 const TONE: Record<Tone, string> = {
@@ -20,6 +20,8 @@ const TONES: Record<DocKind, Record<string, Tone>> = {
   invoice: { draft: 'muted', sent: 'info', overdue: 'danger', paid: 'ok', void: 'muted' },
   order: { created: 'muted', pending_payment: 'warn', paid: 'ok', fulfilled: 'info', completed: 'ok', expired: 'muted', cancelled: 'danger', refunded: 'muted' },
   receipt: { issued: 'ok', void: 'muted' },
+  po: { open: 'info', completed: 'ok', cancelled: 'muted' },
+  poStage: { pending: 'muted', in_progress: 'info', delivered: 'warn', completed: 'ok' },
 }
 
 /** Quote status, with "expired" derived from the valid-until date. */

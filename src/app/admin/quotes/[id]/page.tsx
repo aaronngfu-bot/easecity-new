@@ -8,7 +8,7 @@ import { isAdmin } from '@/lib/permissions'
 import { prisma } from '@/lib/db'
 import { QuoteForm } from '@/components/admin/QuoteForm'
 import { DocIssuerPanel } from '@/components/admin/DocIssuerPanel'
-import { QuotePoPanel } from '@/components/admin/QuotePoPanel'
+import { QuotePoSection } from '@/components/admin/po/QuotePoSection'
 import { QuoteActions } from '@/components/admin/QuoteActions'
 import { QuoteStatusPanel } from '@/components/admin/QuoteStatusPanel'
 import { StatusBadge, invoiceDisplayStatus, quoteDisplayStatus, statusHint } from '@/components/admin/DocStatus'
@@ -37,11 +37,16 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
   const quote = await prisma.quote.findUnique({ where: { id } })
   if (!quote) notFound()
 
-  const [company, events, invoices, orders] = await Promise.all([
+  const [company, events, invoices, orders, purchaseOrders] = await Promise.all([
     getCompanyPayDetails(),
     docEvents('quote', quote.id),
     prisma.invoice.findMany({ where: { quoteId: quote.id }, select: { id: true, number: true, status: true, dueDate: true }, orderBy: { createdAt: 'asc' } }),
     prisma.order.findMany({ where: { quoteId: quote.id }, select: { id: true, status: true, createdAt: true } }),
+    prisma.purchaseOrder.findMany({
+      where: { quoteId: quote.id },
+      orderBy: { createdAt: 'asc' },
+      include: { stages: { select: { status: true } }, _count: { select: { attachments: true } } },
+    }),
   ])
   const receipts = await prisma.receipt.findMany({
     where: { OR: [{ quoteId: quote.id }, { invoiceId: { in: invoices.map((i) => i.id) } }] },
@@ -235,13 +240,32 @@ export default async function QuoteDetailPage({ params }: { params: Promise<{ id
         </div>
       </details>
 
-      <details className={card} open={quote.paymentTermsKind === 'po' && !quote.poNumber && quote.status !== 'cancelled'}>
+      <details id="purchase-orders" className={card} open={purchaseOrders.length > 0 || (quote.paymentTermsKind === 'po' && quote.status !== 'cancelled')}>
         <summary className={sectionSummary}>
-          <span>{tq.poSection} {quote.poNumber && <span className="font-mono text-xs font-normal text-text-muted">· {quote.poNumber}</span>}</span>
-          <span className="text-xs text-signal">{quote.poNumber ? t.common.view : t.common.record}</span>
+          <span>
+            {t.po.title}
+            {purchaseOrders.length > 0 && <span className="text-xs font-normal text-text-muted"> · {purchaseOrders.map((p) => p.number).join(', ')}</span>}
+          </span>
+          <span className="text-xs text-signal">{purchaseOrders.length ? t.common.view : t.common.record}</span>
         </summary>
         <div className="mt-5">
-          <QuotePoPanel quoteId={quote.id} quoteNumber={quote.number} poNumber={quote.poNumber} status={quote.status} />
+          <QuotePoSection
+            quoteId={quote.id}
+            quoteNumber={quote.number}
+            quoteStatus={quote.status}
+            currency={quote.currency}
+            legacyPoNumber={quote.poNumber}
+            pos={purchaseOrders.map((p) => ({
+              id: p.id,
+              number: p.number,
+              status: p.status,
+              issuedOn: p.issuedOn?.toISOString() ?? null,
+              amount: p.amount,
+              stagesDone: p.stages.filter((s) => s.status === 'completed').length,
+              stagesTotal: p.stages.length,
+              files: p._count.attachments,
+            }))}
+          />
         </div>
       </details>
 

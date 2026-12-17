@@ -5,7 +5,17 @@
 
 ---
 
-## Last session: 2026-12-10 (staff status changes: record acceptance, mark sent, undo, reopen; client-view preview)
+## Last session: 2026-12-17 (purchase orders: documents required, delivery stages, client confirmations)
+
+**Summary**: Purchase orders became records of their own (`PurchaseOrder`, `PoStage`, `PoAttachment`; migration `20261217230000_purchase_orders`). Recording a PO on a quote now requires the PO document (PDF / image / EML / MSG / DOCX / XLSX, up to 20 MB, uploaded browser → Vercel Blob through an admin-only token route with random-suffix URLs) plus the three match checks and at least one delivery stage; the first PO on an open quote accepts it, later ones are additional POs (one per phase). Each stage moves Not started → In progress → Delivered → Completed; completing records the client's confirmation (date, contact, pasted email/letter text and/or files — one of text or file required). The PO completes when all stages do; stages can be reopened, edited, removed, and invoiced individually (draft invoice with the stage amount and PO number). New `/admin/purchase-orders` list (search by PO number, client or quotation; status chips; progress; next due) and detail page (stages, documents, activity log). Quote status now counts a quote paid only when its receipts cover the total (stage billing); undoing a PO acceptance cancels its POs; invoice pages link their PO. Old `recordQuotePo` (number only) removed.
+
+**Files changed**: `prisma/schema.prisma` + migration, `src/actions/{purchase-orders,quotes,receipts}.ts`, `src/lib/{purchase-orders,quote-status-sync,doc-events,admin-i18n}.ts`, `src/app/api/admin/purchase-orders/upload/route.ts`, `src/app/admin/purchase-orders/**`, `src/components/admin/po/*`, `src/app/admin/quotes/[id]/page.tsx`, `src/app/admin/invoices/[id]/page.tsx`, `src/components/admin/{AdminChrome,ConfirmDialog,DocStatus,StatusFilter}.tsx`, `src/i18n/translations.ts`; removed `QuotePoPanel.tsx`.
+
+**Verified**: `tsc`, `next lint`, `next build` clean; Playwright end-to-end on a disposable quote with real Blob uploads (18 checks; quote, PO, invoice, events and blobs cleaned up).
+
+---
+
+## Previous session: 2026-12-10 (staff status changes: record acceptance, mark sent, undo, reopen; client-view preview)
 
 **Summary**: Quotes accepted outside the client link can now be recorded by staff: a "Status & acceptance" panel on the quote page records acceptance by signed copy, payment, email, message, phone or other (date, client contact, note, optional proof file to Blob; email / message / verbal flagged as outside T&C clause 2), marks a draft as sent without email (WhatsApp / own email / in person; T&C frozen), undoes a mistaken acceptance (blocked once invoiced or paid; unpaid orders from it cancelled), extends an expired quote one month, and reopens a cancelled one. New `Quote.acceptedVia / acceptedBy / acceptanceNote / acceptanceFile*` (migration `20261210020000_quote_acceptance_record`, backfilled online / po). "Client view" opened by staff is now a preview — banner, accept and upload turned off; `confirmQuote` refuses admin sessions — so nothing is recorded in the client's name. Invoices: mark as sent without email, restore a voided invoice. Quote status now follows its documents (`syncQuoteStatus`): voiding / deleting / restoring invoices and receipts moves it between accepted, invoiced and paid. Activity log translates event detail tokens (`@via.email`, `@ch.message`).
 
@@ -110,6 +120,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 ---
 
 ## Recent changes log
+
+- 2026-12-17 — Purchase orders with required PO document, delivery stages (progress, client confirmation text/files, per-stage invoice), PO list/search and detail pages; quote "paid" only when receipts cover the total.
 
 - 2026-12-10 — Staff can record quote acceptance outside the client link (signed copy, payment, email, message, phone; proof upload), mark quotes / invoices sent without email, undo acceptance, extend, reopen, restore void invoices; staff "Client view" is a read-only preview; quote status follows invoices and receipts.
 

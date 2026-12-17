@@ -178,6 +178,77 @@ model Quote {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   orders          Order[]
+  purchaseOrders  PurchaseOrder[]
+}
+
+/// A client purchase order against a quotation. A quote can have several (one
+/// per phase); each tracks its own delivery stages. Recording one needs the
+/// PO document attached; the first on an open quote is its acceptance.
+model PurchaseOrder {
+  id          String    @id @default(cuid())
+  quoteId     String
+  number      String // client's PO number, as printed on their PO
+  issuedOn    DateTime? // date on the PO
+  amount      Int? // PO value, smallest currency unit; null = not stated
+  currency    String    @default("hkd")
+  status      String    @default("open") // open | completed | cancelled（completed 由各階段推導）
+  note        String?
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  quote       Quote          @relation(fields: [quoteId], references: [id], onDelete: Cascade)
+  stages      PoStage[]
+  attachments PoAttachment[]
+
+  @@unique([quoteId, number])
+  @@index([number])
+  @@index([status])
+}
+
+/// One delivery stage of a purchase order (a phase, milestone or batch).
+model PoStage {
+  id               String    @id @default(cuid())
+  purchaseOrderId  String
+  position         Int       @default(0)
+  title            String
+  description      String?
+  amount           Int? // smallest currency unit; needed to invoice the stage
+  dueDate          DateTime?
+  status           String    @default("pending") // pending | in_progress | delivered | completed
+  deliveredAt      DateTime?
+  completedAt      DateTime? // client confirmed the stage complete
+  confirmedBy      String? // client contact who confirmed
+  confirmationText String? // their confirmation: email or letter text
+  invoiceId        String? // invoice raised for this stage
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  purchaseOrder PurchaseOrder  @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  attachments   PoAttachment[]
+
+  @@index([purchaseOrderId, position])
+}
+
+/// File on a purchase order: the PO document itself, delivery notes, the
+/// client's confirmation (email, letter, signed acceptance) or anything else.
+model PoAttachment {
+  id              String   @id @default(cuid())
+  purchaseOrderId String
+  stageId         String?
+  kind            String // po | delivery | confirmation | other
+  url             String // Vercel Blob URL (random suffix)
+  name            String
+  contentType     String?
+  size            Int?
+  uploadedBy      String?
+  createdAt       DateTime @default(now())
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  stage         PoStage?      @relation(fields: [stageId], references: [id], onDelete: SetNull)
+
+  @@index([purchaseOrderId])
+  @@index([stageId])
 }
 
 // 收據：Stripe 付款自動出（source=stripe）或線下收款後手動出（source=manual）。
