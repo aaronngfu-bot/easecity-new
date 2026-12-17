@@ -64,6 +64,7 @@ const en = {
       po_cancelled: 'Purchase order cancelled', po_completed: 'Purchase order completed',
       file_added: 'File added', file_removed: 'File removed', stage_added: 'Stage added', stage_updated: 'Stage edited',
       stage_removed: 'Stage removed', stage_status: 'Stage progress', stage_reopened: 'Stage reopened', stage_completed: 'Stage confirmed complete',
+      stage_delivered: 'Stage delivered', delivery_updated: 'Delivery details updated',
     } as Record<string, string>,
     tokens: {
       'ch.message': 'WhatsApp / message', 'ch.own_email': 'Our own email', 'ch.in_person': 'In person / printed', 'ch.other': 'Other',
@@ -224,6 +225,12 @@ const en = {
       remove: 'Remove stage', removeTitle: (n: string) => `Remove “${n}”?`, removeBody: 'The stage and its progress are removed. Its files stay on the purchase order.',
       delivered: (d: string) => `Delivered ${d}`, completed: (d: string) => `Confirmed ${d}`, due: (d: string) => `Due ${d}`, overdue: 'overdue',
       confirmationLabel: 'Client confirmation', by: (n: string) => `by ${n}`, showMore: 'Show all', showLess: 'Show less',
+      deliverTitle: (n: string) => `Mark “${n}” delivered`, editDeliveryTitle: (n: string) => `Delivery of “${n}”`,
+      deliverIntro: 'Record what was handed over: notes, links or versions, and the files delivered (handover note, report, build, screenshots). Both are optional.',
+      deliveredOn: 'Delivered on', deliveryNote: 'Delivery content',
+      deliveryNotePlaceholder: 'e.g. Final design files (v3) sent via WeTransfer on 12 Dec; staging site at …; handover meeting with Ms Chan.',
+      deliveryFiles: 'Delivered files (optional)', deliveryFilesHint: 'Added to the files already recorded for this delivery.',
+      deliveryLabel: 'Delivery', editDelivery: 'Delivery details', saveDelivery: 'Save',
     },
     errors: {
       FORBIDDEN: 'You do not have permission to do this', NOT_FOUND: 'This item no longer exists', QUOTE_CANCELLED: 'The quotation is cancelled',
@@ -505,6 +512,7 @@ const zh: AdminStrings = {
       po_cancelled: '已取消採購單', po_completed: '採購單已完成',
       file_added: '已加入檔案', file_removed: '已移除檔案', stage_added: '已新增階段', stage_updated: '已修改階段',
       stage_removed: '已移除階段', stage_status: '階段進度', stage_reopened: '已重新開啟階段', stage_completed: '階段已確認完成',
+      stage_delivered: '階段已交付', delivery_updated: '已更新交付內容',
     },
     tokens: {
       'ch.message': 'WhatsApp／訊息', 'ch.own_email': '自行電郵', 'ch.in_person': '親身交付／列印', 'ch.other': '其他',
@@ -665,6 +673,12 @@ const zh: AdminStrings = {
       remove: '移除階段', removeTitle: (n: string) => `移除「${n}」？`, removeBody: '此階段及其進度會被移除，相關檔案仍保留在採購單內。',
       delivered: (d: string) => `${d} 已交付`, completed: (d: string) => `${d} 已確認`, due: (d: string) => `預計 ${d}`, overdue: '已逾期',
       confirmationLabel: '客戶確認', by: (n: string) => `確認人：${n}`, showMore: '顯示全部', showLess: '收起',
+      deliverTitle: (n: string) => `標示「${n}」為已交付`, editDeliveryTitle: (n: string) => `「${n}」的交付內容`,
+      deliverIntro: '記錄交付了甚麼：說明、連結或版本，以及交付的檔案（交接單、報告、安裝檔、截圖等）。兩者都可留空。',
+      deliveredOn: '交付日期', deliveryNote: '交付內容',
+      deliveryNotePlaceholder: '例如：12 月 12 日以 WeTransfer 交付最終設計檔（v3）；測試網站位於 …；已與陳小姐完成交接會議。',
+      deliveryFiles: '交付檔案（選填）', deliveryFilesHint: '會加入此階段已記錄的交付檔案之中。',
+      deliveryLabel: '交付內容', editDelivery: '交付內容', saveDelivery: '儲存',
     },
     errors: {
       FORBIDDEN: '你沒有權限執行此操作', NOT_FOUND: '此項目已不存在', QUOTE_CANCELLED: '報價單已取消',

@@ -217,6 +217,7 @@ model PoStage {
   dueDate          DateTime?
   status           String    @default("pending") // pending | in_progress | delivered | completed
   deliveredAt      DateTime?
+  deliveryNote     String? // what was delivered: handover notes, links, versions
   completedAt      DateTime? // client confirmed the stage complete
   confirmedBy      String? // client contact who confirmed
   confirmationText String? // their confirmation: email or letter text

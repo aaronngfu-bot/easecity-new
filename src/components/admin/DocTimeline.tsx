@@ -31,6 +31,10 @@ const DOT: Record<string, string> = {
   acceptance_undone: 'bg-status-danger',
   reopened: 'bg-signal',
   restored: 'bg-signal',
+  stage_delivered: 'bg-signal',
+  stage_completed: 'bg-status-success',
+  po_completed: 'bg-status-success',
+  po_cancelled: 'bg-status-danger',
 }
 
 /** "@via.email Ms Chan · note" → translated token, then the free text. */

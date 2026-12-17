@@ -121,6 +121,8 @@ See `docs/WEB_TEAM_TASKS.md`.
 
 ## Recent changes log
 
+- 2026-12-17 — PO stages record their delivery: "Mark delivered" opens a form for delivery date, delivery content (handover notes) and files (`PoStage.deliveryNote`, migration `20261217233000_po_stage_delivery_note`); editable later, files added to the stage as kind "delivery".
+
 - 2026-12-17 — Purchase orders with required PO document, delivery stages (progress, client confirmation text/files, per-stage invoice), PO list/search and detail pages; quote "paid" only when receipts cover the total.
 
 - 2026-12-10 — Staff can record quote acceptance outside the client link (signed copy, payment, email, message, phone; proof upload), mark quotes / invoices sent without email, undo acceptance, extend, reopen, restore void invoices; staff "Client view" is a read-only preview; quote status follows invoices and receipts.

@@ -312,6 +312,27 @@ export async function setPoStageProgress(id: string, status: string) {
   })
 }
 
+/** Records what was delivered for a stage — date, handover notes and files
+ *  (kind "delivery"). From Not started / In progress it marks the stage
+ *  Delivered; on a stage already delivered or completed it updates the
+ *  record and adds the files without changing the status. */
+export async function recordPoStageDelivery(id: string, input: { deliveredOn?: string | null; note?: string; files?: UploadedFile[] }) {
+  return run(async (actor) => {
+    const stage = await loadStage(id)
+    assertOpen(stage.purchaseOrder)
+    const docs = files(input.files)
+    const deliveryNote = text(input.note, 20000)
+    const deliveredAt = day(input.deliveredOn, { notFuture: true }) ?? stage.deliveredAt ?? new Date()
+    const marks = ['pending', 'in_progress'].includes(stage.status)
+
+    await prisma.poStage.update({ where: { id }, data: { deliveredAt, deliveryNote, ...(marks && { status: 'delivered' }) } })
+    if (docs.length) await prisma.poAttachment.createMany({ data: attachmentRows(stage.purchaseOrderId, id, 'delivery', docs, actor) })
+    await recordEvent('po', stage.purchaseOrderId, marks ? 'stage_delivered' : 'delivery_updated', actor,
+      [stage.title, docs.length ? docs.map((d) => d.name).join(', ') : null].filter(Boolean).join(' · '))
+    return {}
+  })
+}
+
 /** Records the client's confirmation that a stage is complete: who, when,
  *  what they wrote (email or letter text) and/or the files. One of the
  *  text or files is required, so every completion has its evidence. */

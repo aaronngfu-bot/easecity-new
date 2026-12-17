@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Ban, CheckCircle2, ChevronDown, FileSpreadsheet, FileText, Paperclip, Pencil, Play, Plus, RotateCcw, Trash2, Truck, Upload } from 'lucide-react'
 import {
   addPoAttachments, addPoStage, cancelPurchaseOrder, completePoStage, deletePoAttachment, deletePoStage,
-  invoicePoStage, reopenPurchaseOrder, setPoStageProgress, updatePoStage, updatePurchaseOrder, type PoResult,
+  invoicePoStage, recordPoStageDelivery, reopenPurchaseOrder, setPoStageProgress, updatePoStage, updatePurchaseOrder, type PoResult,
 } from '@/actions/purchase-orders'
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog'
 import { StatusBadge } from '@/components/admin/DocStatus'
@@ -36,6 +36,7 @@ export interface PoStageView {
   dueDate: string | null
   status: string
   deliveredAt: string | null
+  deliveryNote: string | null
   completedAt: string | null
   confirmedBy: string | null
   confirmationText: string | null
@@ -277,9 +278,54 @@ export function PoDocuments({ poId, poNumber, files, stages }: { poId: string; p
 
 /* ─── Stages ────────────────────────────────────────────────────────────── */
 
+function FileLinks({ files }: { files: PoFileView[] }) {
+  return (
+    <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+      {files.map((f) => (
+        <li key={f.id}>
+          <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
+            <Paperclip size={11} aria-hidden /> {f.name}
+          </a>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Delivery or confirmation record on a stage: label, text (collapsed when long), files. */
+function RecordBox({ label, text, files, expanded, onToggle, more, less }: {
+  label: React.ReactNode
+  text: string | null
+  files: PoFileView[]
+  expanded: boolean
+  onToggle: () => void
+  more: string
+  less: string
+}) {
+  const long = (text?.length ?? 0) > 280 || (text?.split('\n').length ?? 0) > 5
+  return (
+    <div className="mt-3 rounded-md border border-border bg-bg-void/60 p-3">
+      <p className="text-[11px] font-medium text-text-muted">{label}</p>
+      {text && (
+        <>
+          <p className={`mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-text-secondary ${long && !expanded ? 'line-clamp-5' : ''}`}>{text}</p>
+          {long && (
+            <button type="button" onClick={onToggle} aria-expanded={expanded} className="mt-1 inline-flex items-center gap-0.5 text-[11px] text-signal hover:underline">
+              {expanded ? less : more}
+              <ChevronDown size={11} className={expanded ? 'rotate-180' : ''} aria-hidden />
+            </button>
+          )}
+        </>
+      )}
+      {files.length > 0 && <FileLinks files={files} />}
+    </div>
+  )
+}
+
 type StageDialog =
   | { kind: 'add' }
   | { kind: 'edit'; stage: PoStageView }
+  | { kind: 'deliver'; stage: PoStageView }
   | { kind: 'complete'; stage: PoStageView }
   | { kind: 'reopen'; stage: PoStageView }
   | { kind: 'invoice'; stage: PoStageView }
@@ -308,6 +354,7 @@ export function PoStages({
   const [dialog, setDialog] = useState<StageDialog | null>(null)
   const [form, setForm] = useState({ title: '', description: '', amount: '', dueDate: '' })
   const [confirm, setConfirm] = useState({ completedOn: hkToday(), confirmedBy: '', text: '' })
+  const [delivery, setDelivery] = useState({ deliveredOn: hkToday(), note: '' })
   const [picked, setPicked] = useState<File[]>([])
   const [expanded, setExpanded] = useState<Record<string, boolean>>({})
   const locked = poStatus === 'cancelled'
@@ -318,6 +365,7 @@ export function PoStages({
     const s = 'stage' in d ? d.stage : null
     setForm({ title: s?.title ?? '', description: s?.description ?? '', amount: amountInput(s?.amount), dueDate: dateInput(s?.dueDate ?? null) })
     setConfirm({ completedOn: hkToday(), confirmedBy: '', text: '' })
+    setDelivery({ deliveredOn: dateInput(s?.deliveredAt ?? null) || hkToday(), note: s?.deliveryNote ?? '' })
     setPicked([])
     setError(null)
     setDialog(d)
@@ -330,6 +378,13 @@ export function PoStages({
     if (dialog?.kind === 'edit') run(() => updatePoStage(dialog.stage.id, input), close)
     else run(() => addPoStage(poId, input), close)
   }
+
+  const saveDelivery = (stage: PoStageView) =>
+    start(async () => {
+      const up = await uploadFirst(picked, poNumber)
+      if (!up) return
+      run(() => recordPoStageDelivery(stage.id, { deliveredOn: delivery.deliveredOn || null, note: delivery.note, files: up }), close)
+    })
 
   const completeStage = (stage: PoStageView) =>
     start(async () => {
@@ -367,6 +422,30 @@ export function PoStages({
         </div>
       )
     }
+    if (d.kind === 'deliver') {
+      return (
+        <div className="space-y-4">
+          <p>{ts.deliverIntro}</p>
+          <label className="block space-y-1 sm:max-w-[220px]">
+            <span className={labelCls}>{ts.deliveredOn}</span>
+            <input type="date" value={delivery.deliveredOn} max={hkToday()} onChange={(e) => setDelivery({ ...delivery, deliveredOn: e.target.value })} className={inputCls} />
+          </label>
+          <label className="block space-y-1">
+            <span className={labelCls}>{ts.deliveryNote}</span>
+            <textarea data-autofocus value={delivery.note} onChange={(e) => setDelivery({ ...delivery, note: e.target.value })} maxLength={20000} rows={5} placeholder={ts.deliveryNotePlaceholder} className={`${inputCls} text-sm leading-relaxed`} />
+          </label>
+          <PoFilePicker
+            files={picked}
+            onChange={setPicked}
+            label={ts.deliveryFiles}
+            hint={files.some((f) => f.stageId === d.stage.id && f.kind === 'delivery') ? ts.deliveryFilesHint : undefined}
+            chooseLabel={tp.chooseFiles}
+            removeLabel={tp.removeFile}
+          />
+          {errorLine}
+        </div>
+      )
+    }
     if (d.kind === 'complete') {
       return (
         <div className="space-y-4">
@@ -400,6 +479,14 @@ export function PoStages({
     switch (d.kind) {
       case 'add': return { title: ts.addTitle, label: tp.save, onConfirm: saveStage, form: true }
       case 'edit': return { title: ts.editTitle, label: tp.save, onConfirm: saveStage, form: true }
+      case 'deliver': {
+        const first = ['pending', 'in_progress'].includes(d.stage.status)
+        return {
+          title: first ? ts.deliverTitle(d.stage.title) : ts.editDeliveryTitle(d.stage.title),
+          label: pending ? tp.recording : first ? ts.deliver : ts.saveDelivery,
+          onConfirm: () => saveDelivery(d.stage), form: true, wide: true,
+        }
+      }
       case 'complete': return { title: ts.completeTitle(d.stage.title), label: pending ? tp.recording : ts.complete, onConfirm: () => completeStage(d.stage), form: true, wide: true }
       case 'reopen': return { title: ts.reopenTitle, label: ts.reopen, onConfirm: () => run(() => setPoStageProgress(d.stage.id, 'delivered'), close) }
       case 'invoice': return {
@@ -424,8 +511,10 @@ export function PoStages({
       <ol className="space-y-3">
         {stages.map((s, i) => {
           const stageFiles = files.filter((f) => f.stageId === s.id)
+          const deliveryFiles = stageFiles.filter((f) => f.kind === 'delivery')
+          const confirmationFiles = stageFiles.filter((f) => f.kind === 'confirmation')
+          const otherFiles = stageFiles.filter((f) => f.kind !== 'delivery' && f.kind !== 'confirmation')
           const overdue = s.dueDate && s.status !== 'completed' && new Date(s.dueDate).getTime() < now
-          const longText = (s.confirmationText?.length ?? 0) > 280 || (s.confirmationText?.split('\n').length ?? 0) > 5
           return (
             <li key={s.id} className={`rounded-lg border p-4 ${s.status === 'completed' ? 'border-status-success/25 bg-status-success/[0.03]' : 'border-border'}`}>
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -452,7 +541,9 @@ export function PoStages({
                 {!locked && (
                   <div className="flex flex-wrap items-center gap-1.5">
                     {s.status === 'pending' && <button type="button" className={smallBtn} disabled={pending} onClick={() => run(() => setPoStageProgress(s.id, 'in_progress'))}><Play size={12} aria-hidden /> {ts.start}</button>}
-                    {['pending', 'in_progress'].includes(s.status) && <button type="button" className={smallBtn} disabled={pending} onClick={() => run(() => setPoStageProgress(s.id, 'delivered'))}><Truck size={12} aria-hidden /> {ts.deliver}</button>}
+                    <button type="button" className={smallBtn} onClick={() => openForm({ kind: 'deliver', stage: s })}>
+                      <Truck size={12} aria-hidden /> {['pending', 'in_progress'].includes(s.status) ? ts.deliver : ts.editDelivery}
+                    </button>
                     {s.status !== 'completed' && <button type="button" className={primarySmall} onClick={() => openForm({ kind: 'complete', stage: s })}><CheckCircle2 size={12} aria-hidden /> {ts.complete}</button>}
                     {s.status === 'completed' && <button type="button" className={smallBtn} onClick={() => openForm({ kind: 'reopen', stage: s })}><RotateCcw size={12} aria-hidden /> {ts.reopen}</button>}
                     {(!s.invoice || s.invoice.status === 'void') && (
@@ -474,35 +565,29 @@ export function PoStages({
                 )}
               </div>
 
-              {s.status === 'completed' && (s.confirmationText || s.confirmedBy) && (
-                <div className="mt-3 rounded-md border border-border bg-bg-void/60 p-3">
-                  <p className="text-[11px] font-medium text-text-muted">
-                    {ts.confirmationLabel}{s.confirmedBy && <> · {ts.by(s.confirmedBy)}</>}
-                  </p>
-                  {s.confirmationText && (
-                    <>
-                      <p className={`mt-1.5 whitespace-pre-wrap break-words text-xs leading-relaxed text-text-secondary ${longText && !expanded[s.id] ? 'line-clamp-5' : ''}`}>{s.confirmationText}</p>
-                      {longText && (
-                        <button type="button" onClick={() => setExpanded((e) => ({ ...e, [s.id]: !e[s.id] }))} className="mt-1 inline-flex items-center gap-0.5 text-[11px] text-signal hover:underline">
-                          {expanded[s.id] ? ts.showLess : ts.showMore}
-                          <ChevronDown size={11} className={expanded[s.id] ? 'rotate-180' : ''} aria-hidden />
-                        </button>
-                      )}
-                    </>
-                  )}
-                </div>
+              {(s.deliveryNote || deliveryFiles.length > 0) && (
+                <RecordBox
+                  label={<>{ts.deliveryLabel}{s.deliveredAt && <> · {adminDate(new Date(s.deliveredAt), lang)}</>}</>}
+                  text={s.deliveryNote}
+                  files={deliveryFiles}
+                  expanded={!!expanded[`d-${s.id}`]}
+                  onToggle={() => setExpanded((e) => ({ ...e, [`d-${s.id}`]: !e[`d-${s.id}`] }))}
+                  more={ts.showMore}
+                  less={ts.showLess}
+                />
               )}
-              {stageFiles.length > 0 && (
-                <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-                  {stageFiles.map((f) => (
-                    <li key={f.id}>
-                      <a href={f.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-xs text-signal hover:underline">
-                        <Paperclip size={11} aria-hidden /> {f.name}
-                      </a>
-                    </li>
-                  ))}
-                </ul>
+              {s.status === 'completed' && (s.confirmationText || s.confirmedBy || confirmationFiles.length > 0) && (
+                <RecordBox
+                  label={<>{ts.confirmationLabel}{s.confirmedBy && <> · {ts.by(s.confirmedBy)}</>}</>}
+                  text={s.confirmationText}
+                  files={confirmationFiles}
+                  expanded={!!expanded[s.id]}
+                  onToggle={() => setExpanded((e) => ({ ...e, [s.id]: !e[s.id] }))}
+                  more={ts.showMore}
+                  less={ts.showLess}
+                />
               )}
+              {otherFiles.length > 0 && <FileLinks files={otherFiles} />}
             </li>
           )
         })}

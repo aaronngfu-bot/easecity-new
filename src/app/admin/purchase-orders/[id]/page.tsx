@@ -111,7 +111,7 @@ export default async function PurchaseOrderPage({ params }: { params: { id: stri
                 const inv = s.invoiceId ? invoiceById.get(s.invoiceId) : undefined
                 return {
                   id: s.id, title: s.title, description: s.description, amount: s.amount, dueDate: iso(s.dueDate), status: s.status,
-                  deliveredAt: iso(s.deliveredAt), completedAt: iso(s.completedAt), confirmedBy: s.confirmedBy, confirmationText: s.confirmationText,
+                  deliveredAt: iso(s.deliveredAt), deliveryNote: s.deliveryNote, completedAt: iso(s.completedAt), confirmedBy: s.confirmedBy, confirmationText: s.confirmationText,
                   invoice: inv ? { id: inv.id, number: inv.number, status: invoiceDisplayStatus(inv.status, inv.dueDate) } : null,
                 }
               })}
